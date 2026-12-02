@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:hito2-demo": "tsc -p tsconfig.browser.json",
-    "serve:hito2-demo": "npm run build:hito2-demo && npx --yes http-server uis/backoffice/hito2 -p 3000 -a 0.0.0.0"
+    "build:public-css": "npx --yes tailwindcss@3.4.17 -c tailwind.config.cjs -i uis/styles/index.css -o uis/styles/index.min.css --minify",
+    "build:application-css": "npx --yes tailwindcss@3.4.17 -c tailwind.application.config.cjs -i uis/styles/application.css -o uis/styles/application.min.css --minify",
+    "serve:hito2-demo": "npm run build:hito2-demo && npx --yes http-server uis/backoffice/hito2 -p 3000 -a 0.0.0.0 -o /candidate-lab.html"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

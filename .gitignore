@@ -2,6 +2,8 @@ data/runtime/suppliers.json
 .env
 .venv/
 node_modules/
+uis/styles/index.min.css
+uis/styles/application.min.css
 __pycache__/
 *.py[cod]
 *.egg-info/

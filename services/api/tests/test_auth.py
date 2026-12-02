@@ -185,7 +185,7 @@ def test_docs_and_static_pages_remain_public(client_and_app):
 
     assert client.get("/docs").status_code == 200
     assert client.get("/").status_code == 200
-    assert client.get("/uis/backoffice/").status_code == 200
+    assert client.get("/uis/backoffice/incidents.html").status_code == 200
 
 
 def test_profile_owner_can_update_own_profile(client_and_app):

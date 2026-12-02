@@ -192,7 +192,7 @@ def create_app(
 
     @app.get("/")
     async def home():
-        return RedirectResponse("/uis/backoffice/", status_code=302)
+        return RedirectResponse("/uis/backoffice/incidents.html", status_code=302)
 
     app.include_router(suppliers_router)
     app.include_router(incident_router)

@@ -29,7 +29,7 @@
 - `services/api/incident_routes.py` implementa creación, consulta, filtros, transiciones de estado y métricas; `IncidentStore` se inicializa sobre la base TinyDB de la aplicación.
 - Las rutas del gestor requieren autenticación como el resto de los endpoints de negocio. Las validaciones tienen respuestas `400` con campo y mensaje; identificadores inexistentes responden `404`; el handler global de excepciones evita exponer trazas.
 - `services/api/tests/test_incident_routes.py` cubre el CRUD, filtros, transiciones, errores y resumen vacío/no vacío. La suite completa `PYTHONDONTWRITEBYTECODE=1 pytest -q -p no:cacheprovider services/api/tests` finalizó con 81 pruebas aprobadas.
-- `uis/backoffice/index.html` y `incident-manager.js` integran inicio de sesión, registro, listado filtrable, actualización de estado con reversión visual, y panel de métricas. El token se mantiene en memoria de página, no en almacenamiento persistente; el analizador CSV existente utiliza ese mismo token.
+- `uis/backoffice/incidents.html` y `incident-manager.js` integran inicio de sesión, registro, listado filtrable, actualización de estado con reversión visual, y panel de métricas. El token se mantiene en memoria de página, no en almacenamiento persistente; el analizador CSV existente utiliza ese mismo token.
 - Las sedes, categorías, estados y orígenes se presentan con etiquetas del briefing. Se añadieron estados de carga/error/vacío y mensajes comprensibles sin exponer errores técnicos del servidor.
 
 ## Pendiente / no verificado
