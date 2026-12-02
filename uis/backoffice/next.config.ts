@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
+        source: "/uis/:path*",
+        destination: `${backendUrl}/uis/:path*`,
+      },
+      {
         source: `${backendProxyPath}/:path*`,
         destination: `${backendUrl}/:path*`,
       },
