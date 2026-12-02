@@ -6,6 +6,8 @@ Este documento registra el análisis de código solicitado en `j-instrucciones.m
 
 > **Nota sobre las mediciones:** los seis informes observados incluyen recursos de `chrome-extension://nmmicjeknamkfloonkhhcjmomieiodli` y estilos `.glasp-extension`, por lo que algunas auditorías de scripts/estilos pueden estar contaminadas por una extensión del navegador. Además, en los informes etiquetados como escritorio, `screenEmulation` declara dimensiones 412×823 y `mobile: true`; deben repetirse en un entorno limpio y con emulación desktop correcta antes de atribuir causas o declarar mejoras.
 
+> **Medición y despliegue:** las puntuaciones listadas abajo son la línea base histórica recibida, no una comparación antes/después limpia. Las hojas `*.min.css` generadas están ignoradas por Git; el proceso de publicación/servido debe ejecutar el build CSS correspondiente para que las páginas estáticas no dependan del CDN.
+
 ## Lighthouse inicial
 
 Las cifras de categorías se expresan en escala 0–1; las métricas se expresan en milisegundos salvo CLS. SEO queda en 0.60 en todos los informes; los JSON también informan `x-robots-tag: noindex, nofollow`, lo cual es una explicación probable que debe confirmarse en la configuración de despliegue.
@@ -26,6 +28,21 @@ Las cifras de categorías se expresan en escala 0–1; las métricas se expresan
 - El dashboard registra 0.93 en móvil y TBT 332 ms; desktop es 1.00 con CLS muy bajo (aprox. 0.000076).
 - Accessibility y Best Practices son 1.00 en todos los informes. El SEO 0.60 es común y coincide con la señal `noindex, nofollow`; comprobar si es intencional en el entorno auditado.
 - Estos valores son línea base reportada, no prueba de que una refactorización vaya a mejorar rendimiento. Los cambios propuestos abajo priorizan mantenibilidad y consistencia.
+
+## Dashboard del backoffice — medición posterior
+
+El usuario ejecutó Lighthouse en modo incógnito después del cambio. Las puntuaciones categóricas y métricas de tiempo reportadas fueron:
+
+| Modo | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS | Speed Index |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Escritorio | 1.00 | 1.00 | 1.00 | 0.60 | 200 ms | 300 ms | 0 ms | 0 | 300 ms |
+| Móvil | 0.99 | 1.00 | 1.00 | 0.60 | 900 ms | 1100 ms | 110 ms | 0 | 900 ms |
+
+**Contexto de medición:** el usuario confirmó que las puntuaciones de Lighthouse son exactamente las mismas al medir las tres páginas con `build + start`; no hay cambios que hacer en las métricas. Se mantienen intactos todos los valores ya documentados. Esta confirmación no elimina las limitaciones de comparabilidad de la línea base archivada: los datos anteriores (`audit/before/dashboard-desktop.json` y `dashboard-mobil.json`) tenían recursos de una extensión Chrome y ambos declaraban emulación 412×823 con `mobile: true`; la línea base de escritorio no es comparable de forma fiable.
+
+**Cambio implementado en el dashboard:** el render estático (shell, navegación y sección de módulos) quedó en un Server Component (`BackofficeShell`), mientras que la interacción del dashboard se aisló en `BackofficeDashboardClient`. Dentro de este componente, las tres tarjetas de métricas comparten el componente reutilizable `MetricCard`. Se conservaron el contenido, las clases y la lógica de autenticación/consulta.
+
+**Validación técnica:** `npm run build` y `npm run typecheck` finalizaron correctamente. El build reportó la ruta `/` prerenderizada con 105 KB de First Load JS antes y después; tras separar el shell, el tamaño de la ruta pasó de 2.42 KB a 2.08 KB, sin cambio en el JS inicial compartido. El HTML servido desde la build actual y `/api/health` respondieron HTTP 200. El tamaño de ruta no es una medición Lighthouse ni prueba una mejora visual/de experiencia.
 
 ## Análisis de refactorización
 
@@ -73,3 +90,11 @@ Las cifras de categorías se expresan en escala 0–1; las métricas se expresan
 - No se cambió el contenido, las clases HTML ni el diseño intencionalmente. `index.html` y la hoja CSS respondieron HTTP 200 y con sus tipos de contenido correctos tras seguir la redirección canónica del servidor estático; el HTML servido ya no referencia `cdn.tailwindcss.com`.
 - No se pudo verificar el render visual ni obtener capturas/Lighthouse posteriores en este entorno: Chromium instalado por Playwright no inicia porque falta `libatk-1.0.so.0`, y no hay un binario Lighthouse disponible. Por ello no se declara una mejora medida; antes de evaluar el resultado se debe habilitar un navegador funcional, capturar móvil/escritorio y comparar Lighthouse en la misma URL con el perfil limpio.
 - `React.lazy()`, `Suspense`, `React.memo()` y spinner no se añadieron: esta página es HTML estático y no contiene cargas asíncronas que justifiquen introducir React o un indicador de carga. Tampoco se agregaron dimensiones de imágenes porque `index.html` no contiene imágenes. Estas decisiones evitan añadir dependencias o alterar el diseño sin una necesidad demostrada.
+
+## Corrección incremental aplicada — `application.html`
+
+- Se reemplazó el script de Tailwind CDN en runtime por `./styles/application.min.css`, generado desde `uis/styles/application.css` con una configuración de escaneo específica (`tailwind.application.config.cjs`). Comando reproducible: `npm run build:application-css`; el artefacto generado se ignora en Git y debe producirse antes de servir/publicar la página.
+- No se alteraron textos, estructura, clases, campos ni lógica de formulario; `uis/validation.js` permanece sin cambios. La hoja generada mide 11,696 bytes (frente a 13,868 bytes de la hoja minificada de `index.html`), lo que describe solo el artefacto local y no demuestra por sí mismo una mejora de rendimiento frente al CDN.
+- Validación técnica: el HTML servido, `styles/application.min.css` y `validation.js` respondieron HTTP 200; el HTML no contiene referencia a `cdn.tailwindcss.com`; y la hoja compilada incluye selectores esperados para estilos base, errores, menú responsive y foco (`.bg-white`, `.text-red-700`, `lg:hidden`, `focus:ring-2`).
+- No se pudo validar el render en navegador ni realizar Lighthouse post-cambio en este entorno porque Chromium de Playwright no inicia por la dependencia Linux `libatk-1.0.so.0` ausente y no hay binario Lighthouse disponible. Por ello no se afirma equivalencia visual validada ni mejora medida. Los informes históricos de application (Desktop 1.00 / Mobile 0.87) siguen sujetos a las limitaciones de perfil/emulación descritas al inicio.
+- La lógica del formulario sigue siendo JavaScript vanilla; no se añadieron framework, carga asíncrona, spinner ni cambios visuales ajenos al alcance de optimización.
