@@ -17,10 +17,10 @@ npm install
 npm run typecheck
 ```
 
-Para compilar las utilidades como módulos ES y servir la interfaz de prueba del navegador en `http://localhost:3000`:
+Para compilar las utilidades como módulos ES y servir la interfaz de prueba del navegador en `http://localhost:3000/candidate-lab.html`:
 
 ```bash
 npm run serve:hito2-demo
 ```
 
-La demo está en `uis/backoffice/hito2/` y usa los datos de ejemplo especificados en `nexova-BRIEFING.es.md`.
+La demo está en `uis/backoffice/hito2/candidate-lab.html` y usa los datos de ejemplo especificados en `nexova-BRIEFING.es.md`.

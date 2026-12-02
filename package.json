@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:hito2-demo": "tsc -p tsconfig.browser.json",
-    "serve:hito2-demo": "npm run build:hito2-demo && npx --yes http-server uis/backoffice/hito2 -p 3000 -a 0.0.0.0"
+    "serve:hito2-demo": "npm run build:hito2-demo && npx --yes http-server uis/backoffice/hito2 -p 3000 -a 0.0.0.0 -o /candidate-lab.html"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

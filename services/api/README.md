@@ -45,8 +45,8 @@ válidas que aún no existan e informa en el log el resumen y las filas
 descartadas. El seed de incidencias puede activarse en una base personalizada
 mediante `create_app(..., seed_incidents_on_startup=True)`.
 
-Backoffice: http://localhost:5050/uis/backoffice/
-Gestor de incidencias: http://localhost:5050/uis/backoffice/ (inicia sesión con una cuenta registrada)
+Backoffice / gestor de incidencias: http://localhost:5050/uis/backoffice/incidents.html (inicia sesión con una cuenta registrada)
+Laboratorio de selección Hito 2: http://localhost:5050/uis/backoffice/hito2/candidate-lab.html
 Directorio de proveedores: http://localhost:5050/uis/backoffice/suppliers.html
 Aplicacion existente: http://localhost:5050/uis/index.html
 
