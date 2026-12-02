@@ -33,11 +33,11 @@ El usuario confirmó que las puntuaciones de Lighthouse de las tres páginas son
 | Escritorio | 100 → 100 | 260 ms → 200 ms | 292 ms → 300 ms | 1 ms → 0 ms | 0.0000766 → 0 |
 | Móvil | 93 → 99 | 961 ms → 900 ms | 1122 ms → 1100 ms | 332 ms → 110 ms | 0 → 0 |
 
-**Advertencia importante:** la comparación anterior es orientativa, no causal ni reproducible. Los JSON iniciales (`audit/before/dashboard-desktop.json` y `audit/before/dashboard-mobil.json`) contenían JavaScript de `chrome-extension://nmmicjeknamkfloonkhhcjmomieiodli`; el ahorro estimado de 1,286 KiB provenía de esa extensión, no del dashboard. Además, ambos informes declaraban `mobile: true` y viewport 412×823, incluso el archivo etiquetado como escritorio. Debe repetirse la medición antes/después en la misma URL de producción, con emulación correcta y perfil limpio, idealmente archivando ambos JSON.
+**Advertencia sobre la comparación histórica:** la limitación corresponde a los JSON iniciales (`audit/before/dashboard-desktop.json` y `audit/before/dashboard-mobil.json`), no a las auditorías actuales. Los informes históricos contenían JavaScript de `chrome-extension://nmmicjeknamkfloonkhhcjmomieiodli`; el ahorro estimado de 1,286 KiB provenía de esa extensión, no del dashboard. Además, ambos declaraban `mobile: true` y viewport 412×823, incluso el archivo etiquetado como escritorio. Por eso la comparación antes/después archivada es orientativa y no permite atribuir causalmente las diferencias al refactor. Las auditorías actuales se realizaron en incógnito con `build + start`; el usuario confirmó que las puntuaciones no cambian para las tres páginas.
 
 ### Valoración
 
-La puntuación móvil informada mejora 6 puntos, el TBT baja 222 ms y FCP/LCP/Speed Index mejoran ligeramente, mientras escritorio permanece en 100 de Performance y conserva métricas muy rápidas. Sin informes comparables, estos cambios no se pueden atribuir al refactor; la mayor contribución de esta tarea es la separación del shell estático y la reutilización de `MetricCard`, no una reducción demostrada del JavaScript compartido, que continúa en 105 KB.
+En la comparación numérica con la línea base archivada, la puntuación móvil aparece 6 puntos más alta, el TBT 222 ms menor y FCP/LCP/Speed Index ligeramente mejores; escritorio permanece en 100 de Performance. Debido a las limitaciones de esos JSON históricos, estos contrastes no demuestran cambios entre ejecuciones ni se atribuyen al refactor. Las puntuaciones actuales permanecen iguales en las tres páginas bajo `build + start`. La contribución verificable del cambio de código es la separación del shell estático y la reutilización de `MetricCard`; el JS inicial compartido continúa en 105 KB.
 
 ## Otras vistas
 
