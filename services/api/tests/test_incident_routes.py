@@ -7,7 +7,10 @@ from services.api.app import create_app
 
 
 @pytest.fixture
-def api_client(tmp_path):
+def api_client(tmp_path, monkeypatch):
+    # Los endpoints de incidencias usan TinyDB; no inicializar la conexión SQLModel
+    # de inventario durante estas pruebas de contrato.
+    monkeypatch.setattr("services.api.app.initialize_sqlmodel_engine", lambda: None)
     app = create_app(tmp_path / "runtime" / "incidents.json")
     with TestClient(app) as client:
         registration = client.post(
@@ -42,12 +45,17 @@ def test_incident_crud_and_status_lifecycle(api_client):
     assert created_response.status_code == 201
     created = created_response.json()
     assert created["id"]
-    assert created["created_at"] == created["updated_at"]
+    assert set(created) == {"id", "title", "status", "created_at"}
 
-    assert api_client.get("/api/incidents").json() == [created]
-    assert api_client.get("/api/incidents", params={"origin": "branch", "branch": "valencia_operations"}).json() == [created]
+    listed = api_client.get("/api/incidents").json()
+    assert len(listed) == 1
+    assert set(listed[0]) == {"id", "title", "description", "category", "status", "origin", "branch", "created_at"}
+    assert listed[0]["id"] == created["id"]
+    assert api_client.get("/api/incidents", params={"origin": "branch", "branch": "valencia_operations"}).json() == listed
     assert api_client.get("/api/incidents", params={"category": "sla_breach"}).json() == []
-    assert api_client.get(f"/api/incidents/{created['id']}").json() == created
+    detail = api_client.get(f"/api/incidents/{created['id']}").json()
+    assert detail["id"] == created["id"]
+    assert detail["created_at"] == detail["updated_at"]
 
     in_progress_response = api_client.patch(
         f"/api/incidents/{created['id']}/status",
@@ -56,7 +64,7 @@ def test_incident_crud_and_status_lifecycle(api_client):
     assert in_progress_response.status_code == 200
     in_progress = in_progress_response.json()
     assert in_progress["status"] == "in_progress"
-    assert datetime.fromisoformat(in_progress["updated_at"]) >= datetime.fromisoformat(created["updated_at"])
+    assert datetime.fromisoformat(in_progress["updated_at"]) >= datetime.fromisoformat(detail["updated_at"])
 
     resolved = api_client.patch(
         f"/api/incidents/{created['id']}/status",
@@ -137,6 +145,17 @@ def test_empty_summary_has_zero_counts_for_every_dimension(api_client):
     summary = response.json()
     assert summary["total"] == 0
     assert all(count == 0 for dimension in summary.values() if isinstance(dimension, dict) for count in dimension.values())
+
+
+def test_incident_openapi_declares_input_and_response_schemas(api_client):
+    schema = api_client.get("/openapi.json").json()
+    create = schema["paths"]["/api/incidents"]["post"]
+    update = schema["paths"]["/api/incidents/{incident_id}/status"]["patch"]
+
+    assert create["requestBody"]["content"]["application/json"]["schema"]["title"] == "IncidentCreate"
+    assert create["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].endswith("IncidentCreateResponse")
+    assert update["requestBody"]["content"]["application/json"]["schema"]["title"] == "IncidentStatusPayload"
+    assert update["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("IncidentStatusResponse")
 
 
 def test_summary_counts_all_dimensions(api_client):

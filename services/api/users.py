@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from services.api.security import get_current_user, get_user_service, hash_password, require_admin
-from services.api.user_models import User, UserCreate, UserPublic, UserRole, UserUpdate
+from services.api.user_models import User, UserCreate, UserPublic, UserRegistrationResponse, UserRole, UserUpdate
 from services.api.user_service import LastActiveAdminError, UserService
 from services.api.user_store import DuplicateEmailError
 
@@ -11,7 +11,7 @@ from services.api.user_store import DuplicateEmailError
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post("", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=UserRegistrationResponse, status_code=status.HTTP_201_CREATED)
 def register_user(user_data: UserCreate, users: UserService = Depends(get_user_service)):
     hashed_password = hash_password(user_data.password.get_secret_value())
     try:
@@ -66,7 +66,7 @@ def update_user(
     return user
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{user_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT, responses={204: {"description": "Usuario eliminado; sin cuerpo."}})
 def delete_user(
     user_id: UUID,
     users: UserService = Depends(get_user_service),

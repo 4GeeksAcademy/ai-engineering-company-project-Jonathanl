@@ -69,3 +69,34 @@ class Supplier(BaseModel):
     contract_renewal_date: date | None = None
     contact_email: EmailStr | None = None
     notes: str | None = None
+
+
+class SupplierListItem(BaseModel):
+    id: UUID
+    name: str
+    country: Country
+    categories: list[Category]
+    monthly_rate: float
+    currency: Currency
+    updated_at: datetime
+    status: SupplierStatus
+    contract_renewal_date: date | None = None
+    contact_email: EmailStr | None = None
+
+
+class SupplierCreateResponse(BaseModel):
+    id: UUID
+    name: str
+
+
+class SupplierDetail(SupplierListItem):
+    notes: str | None = None
+
+
+class SupplierUpdateResponse(BaseModel):
+    id: UUID
+    name: str
+    monthly_rate: float
+    currency: Currency
+    updated_at: datetime
+    status: SupplierStatus

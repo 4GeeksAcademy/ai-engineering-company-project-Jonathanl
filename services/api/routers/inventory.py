@@ -148,10 +148,7 @@ def create_asset_entry(
     # Cargar la relación del activo
     session.refresh(entry, ["asset"])
     
-    return AssetEntryResponse(
-        **entry.dict(),
-        asset=asset_to_response(session, asset),
-    )
+    return AssetEntryResponse(id=entry.id, quantity=entry.quantity, asset_name=asset.name)
 
 
 # ============================================================================
@@ -165,18 +162,6 @@ def create_asset_exit(
     current_user: User = Depends(get_current_user),
 ):
     """Registra una salida de activos (asignación/consumo)."""
-    # Validar coherencia de assigned_to con exit_type
-    if exit_request.exit_type == "allocation" and not exit_request.assigned_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="assigned_to es obligatorio cuando exit_type es 'allocation'."
-        )
-    if exit_request.exit_type == "consumption" and exit_request.assigned_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="assigned_to debe ser NULL cuando exit_type es 'consumption'."
-        )
-    
     # Verificar que el activo existe
     asset = session.exec(select(Asset).where(Asset.id == exit_request.asset_id)).first()
     if not asset:
@@ -206,17 +191,14 @@ def create_asset_exit(
     # Cargar la relación del activo
     session.refresh(exit_record, ["asset"])
     
-    return AssetExitResponse(
-        **exit_record.dict(),
-        asset=asset_to_response(session, asset),
-    )
+    return AssetExitResponse(id=exit_record.id, quantity=exit_record.quantity, asset_name=asset.name)
 
 
 # ============================================================================
 # GET /inventory/orders
 # ============================================================================
 
-@router.get("/orders")
+@router.get("/orders", response_model=list[OrderResponse])
 def list_orders(
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
@@ -230,12 +212,10 @@ def list_orders(
         entries_response.append({
             "id": entry.id,
             "type": "entry",
-            "asset_id": entry.asset_id,
             "quantity": entry.quantity,
             "office": entry.office,
             "created_at": entry.created_at,
-            "user_uuid": entry.user_uuid,
-            "asset": asset_to_response(session, asset),
+            "asset": {"name": asset.name, "sku": asset.sku},
             "supplier": entry.supplier,
         })
     
@@ -247,12 +227,10 @@ def list_orders(
         exits_response.append({
             "id": exit_record.id,
             "type": "exit",
-            "asset_id": exit_record.asset_id,
             "quantity": exit_record.quantity,
             "office": exit_record.office,
             "created_at": exit_record.created_at,
-            "user_uuid": exit_record.user_uuid,
-            "asset": asset_to_response(session, asset),
+            "asset": {"name": asset.name, "sku": asset.sku},
             "exit_type": exit_record.exit_type,
             "assigned_to": exit_record.assigned_to,
         })

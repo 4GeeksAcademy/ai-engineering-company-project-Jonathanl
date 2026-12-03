@@ -52,3 +52,37 @@ class Incident(IncidentCreate):
     id: UUID = Field(default_factory=uuid4)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class IncidentListItem(BaseModel):
+    """Campos usados por el listado; omite updated_at, que la UI no muestra."""
+
+    id: UUID
+    title: str
+    description: str
+    category: IncidentCategory
+    status: IncidentStatus
+    origin: IncidentOrigin
+    branch: IncidentBranch
+    created_at: datetime
+
+
+class IncidentSummary(BaseModel):
+    total: int = Field(ge=0)
+    by_status: dict[IncidentStatus, int]
+    by_category: dict[IncidentCategory, int]
+    by_origin: dict[IncidentOrigin, int]
+    by_branch: dict[IncidentBranch, int]
+
+
+class IncidentStatusResponse(BaseModel):
+    id: UUID
+    status: IncidentStatus
+    updated_at: datetime
+
+
+class IncidentCreateResponse(BaseModel):
+    id: UUID
+    title: str
+    status: IncidentStatus
+    created_at: datetime

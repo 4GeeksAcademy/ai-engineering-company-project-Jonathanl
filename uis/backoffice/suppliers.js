@@ -61,8 +61,8 @@ function isSupplier(value) {
     typeof value.updated_at === "string" && !Number.isNaN(Date.parse(value.updated_at)) &&
     (value.status === "active" || value.status === "suspended") &&
     (value.contract_renewal_date === null || (typeof value.contract_renewal_date === "string" && !Number.isNaN(Date.parse(value.contract_renewal_date)))) &&
-    (value.contact_email === null || typeof value.contact_email === "string") &&
-    (value.notes === null || typeof value.notes === "string");
+    (value.contact_email === undefined || value.contact_email === null || typeof value.contact_email === "string") &&
+    (value.notes === undefined || value.notes === null || typeof value.notes === "string");
 }
 
 function formatDate(dateText) {
@@ -248,9 +248,11 @@ async function updateRate(supplier, input, button) {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ monthly_rate: monthlyRate }),
     }));
-    if (!isSupplier(updated)) throw userError("El servicio devolvió datos de proveedor no válidos. Vuelve a intentarlo.");
-    suppliers = suppliers.map((item) => item.id === updated.id ? updated : item);
-    renderSuppliers();
+    if (!updated || typeof updated.id !== "string" || typeof updated.name !== "string" ||
+        typeof updated.monthly_rate !== "number" || typeof updated.updated_at !== "string") {
+      throw userError("El servicio devolvió datos de proveedor no válidos. Vuelve a intentarlo.");
+    }
+    await loadSuppliers();
     setMessage(`Tarifa de ${updated.name} actualizada. Timestamp: ${formatTimestamp(updated.updated_at)}.`);
   } catch (error) {
     const detail = error instanceof TypeError
@@ -272,9 +274,11 @@ async function updateStatus(supplier, status, button) {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ status }),
     }));
-    if (!isSupplier(updated)) throw userError("El servicio devolvió datos de proveedor no válidos. Vuelve a intentarlo.");
-    suppliers = suppliers.map((item) => item.id === updated.id ? updated : item);
-    renderSuppliers();
+    if (!updated || typeof updated.id !== "string" || typeof updated.name !== "string" ||
+        (updated.status !== "active" && updated.status !== "suspended")) {
+      throw userError("El servicio devolvió datos de proveedor no válidos. Vuelve a intentarlo.");
+    }
+    await loadSuppliers();
     setMessage(`${updated.name}: estado ${updated.status === "active" ? "activo" : "suspendido"}.`);
   } catch (error) {
     const detail = error instanceof TypeError
@@ -333,7 +337,7 @@ byId("create-form").addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
     }));
-    if (!isSupplier(created)) throw userError("El servicio devolvió datos de proveedor no válidos. Revisa el directorio e inténtalo de nuevo.");
+    if (!created || typeof created.id !== "string" || typeof created.name !== "string") throw userError("El servicio devolvió datos de proveedor no válidos. Revisa el directorio e inténtalo de nuevo.");
     form.reset();
     byId("currency").value = "";
     setCreateMessage(`${created.name} quedó registrado.`);

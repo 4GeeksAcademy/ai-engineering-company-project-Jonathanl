@@ -21,7 +21,9 @@ def authenticate_client(client):
 
 
 @pytest.fixture
-def api_client(tmp_path):
+def api_client(tmp_path, monkeypatch):
+    # Estas rutas usan TinyDB; aislar SQLModel para no abrir una conexión externa.
+    monkeypatch.setattr("services.api.app.initialize_sqlmodel_engine", lambda: None)
     app = create_app(tmp_path / "runtime" / "suppliers.json")
     with TestClient(app) as client:
         authenticate_client(client)
@@ -129,10 +131,13 @@ def test_create_get_rate_update_and_status_update(api_client):
     created = api_client.post("/api/suppliers", json=create_payload())
     assert created.status_code == 201
     supplier = created.json()
-    assert supplier["updated_at"]
+    assert set(supplier) == {"id", "name"}
+    assert supplier["name"] == "New Supplier"
 
     detail = api_client.get(f"/api/suppliers/{supplier['id']}")
     assert detail.status_code == 200
+    assert detail.json()["notes"] == "Test supplier"
+    initial = detail.json()
 
     rate_update = api_client.patch(
         f"/api/suppliers/{supplier['id']}",
@@ -140,12 +145,33 @@ def test_create_get_rate_update_and_status_update(api_client):
     )
     assert rate_update.status_code == 200
     assert rate_update.json()["monthly_rate"] == 150
-    assert rate_update.json()["updated_at"] != supplier["updated_at"]
+    assert rate_update.json()["updated_at"] != initial["updated_at"]
 
     suspended = api_client.patch(f"/api/suppliers/{supplier['id']}", json={"status": "suspended"})
     assert suspended.status_code == 200
     assert suspended.json()["status"] == "suspended"
     assert suspended.json()["updated_at"] == rate_update.json()["updated_at"]
+
+
+def test_supplier_list_and_detail_use_distinct_projections(api_client):
+    listed = api_client.get("/api/suppliers").json()
+    assert listed
+    assert "notes" not in listed[0]
+    assert "contact_email" in listed[0]
+
+    detail = api_client.get(f"/api/suppliers/{listed[0]['id']}").json()
+    assert "notes" in detail
+
+
+def test_supplier_openapi_declares_write_and_response_models(api_client):
+    schema = api_client.get("/openapi.json").json()
+    create = schema["paths"]["/api/suppliers"]["post"]
+    update = schema["paths"]["/api/suppliers/{supplier_id}"]["patch"]
+
+    assert create["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("SupplierCreate")
+    assert create["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].endswith("SupplierCreateResponse")
+    assert update["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("SupplierUpdate")
+    assert update["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("SupplierUpdateResponse")
 
 
 def test_unknown_supplier_and_delete_are_not_supported(api_client):

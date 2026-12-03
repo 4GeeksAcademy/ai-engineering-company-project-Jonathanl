@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from services.api.database import CompanyDatabase
-from services.api.user_models import Profile, User, UserCreate, UserRole
+from services.api.user_models import Profile, User, UserCreate, UserRegistrationResponse, UserRole
 from services.api.user_service import UserService
 from services.api.user_store import DuplicateEmailError
 from services.api.users import register_user
@@ -48,7 +48,11 @@ def test_register_creates_regular_user_with_hashed_password(monkeypatch):
 
     created = register_user(data, users)
 
-    assert created is user
+    assert created.id == user.id
+    response = UserRegistrationResponse.model_validate(created.model_dump())
+    assert response.id == user.id
+    assert not hasattr(response, "email")
+    assert not hasattr(response, "hashed_password")
     assert users.created_with == (data, "hash:plain-secret", UserRole.USER)
 
 

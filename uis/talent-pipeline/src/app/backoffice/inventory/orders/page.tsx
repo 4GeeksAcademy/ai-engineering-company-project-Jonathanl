@@ -75,7 +75,6 @@ export default function InventoryOrdersPage() {
                   <th scope="col">Detalle</th>
                   <th scope="col">Oficina</th>
                   <th scope="col">Fecha de creación</th>
-                  <th scope="col">Usuario (UUID)</th>
                 </tr></thead>
                 <tbody>
                   {orders.map((order) => (
@@ -86,7 +85,6 @@ export default function InventoryOrdersPage() {
                       <td>{order.type === "entry" ? `Proveedor: ${order.supplier}` : order.exit_type === "allocation" ? `Asignación a: ${order.assigned_to ?? "—"}` : "Consumo"}</td>
                       <td>{order.office}</td>
                       <td>{formatDate(order.created_at)}</td>
-                      <td><code className="inventory-user-uuid">{order.user_uuid}</code></td>
                     </tr>
                   ))}
                 </tbody>
