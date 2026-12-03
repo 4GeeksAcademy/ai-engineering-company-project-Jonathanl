@@ -151,6 +151,22 @@ def create_app(
         "/api/incidents/analyze",
         response_model=IncidentAnalysisResponse,
         dependencies=[Depends(get_current_user)],
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["file"],
+                            "properties": {
+                                "file": {"type": "string", "format": "binary"}
+                            },
+                        }
+                    }
+                },
+            }
+        },
         responses={
             400: {"description": "Solicitud multipart o archivo vacío/incompleto."},
             413: {"description": "El archivo supera 5 MB."},

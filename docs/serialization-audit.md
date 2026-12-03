@@ -1,42 +1,37 @@
 # Auditoría de serialización de la API
 
-**Fase:** 3 — verificación completada
+**Estado:** verificación completada
 **Alcance:** endpoints HTTP declarados en `services/api/app.py` y routers incluidos por `create_app()`. Se revisaron los esquemas backend, la interfaz backoffice estática y el consumidor `uis/talent-pipeline` cuando llama a esta API.  
 **Fuera de alcance:** cambios a rutas, modelos, contratos o persistencia fuera de los ajustes de serialización descritos en este informe.
 
-## Criterios
+## Fase 1 — Auditoría inicial
+
+### Criterios de clasificación
 
 - ✅ **Ya serializado:** tiene `response_model` explícito y su proyección satisface al consumidor sin exponer campos innecesarios.
 - ⚠️ **Parcialmente serializado:** tiene `response_model`, pero el payload es demasiado amplio, el esquema no representa la respuesta prevista o el tipo/contrato está incompleto.
 - ❌ **Sin serializar:** no declara `response_model` explícito. Incluye respuestas dict, respuestas de texto/binarias, redirecciones y `204`; no significa necesariamente que FastAPI esté serializando un ORM crudo.
-- La columna «Estado original» conserva la clasificación anterior a la implementación; «Estado final» refleja el contrato implementado y verificado. Las respuestas de error y códigos HTTP se anotan aparte cuando ayudan a comprender el contrato.
+- La clasificación original se conserva como referencia histórica; el estado final refleja el contrato implementado y verificado. Las respuestas de error y códigos HTTP se anotan aparte cuando ayudan a comprender el contrato.
 
-## Resumen
+### Resultado original
 
-| Estado original (Fase 1) | Cantidad | Estado final (Fase 3) |
-| --- | ---: | --- |
-| ✅ | 5 | ✅ |
-| ⚠️ | 16 | ✅ |
-| ❌ | 9 | ✅, con excepciones no JSON documentadas |
+| Estado original | Cantidad |
+| --- | ---: |
+| ✅ | 5 |
+| ⚠️ | 16 |
+| ❌ | 9 |
 
 > `DELETE /users/{user_id}` se marca ❌ por no declarar `response_model`, aunque `204 No Content` es un contrato correcto sin cuerpo y no debe recibir un modelo JSON. Se conserva la clasificación estricta por presencia de modelo y se registra la excepción semántica en su fila. Las rutas de archivo/redirección tampoco deben forzarse a modelos JSON incompatibles.
 
-## Verificación de Fase 3
-
-- Suite backend: `DATABASE_URL=sqlite:////tmp/nexova-phase3-tests.db pytest -q services/api/tests` — **122 aprobadas, 0 fallos**. Se utilizó SQLite temporal para que las pruebas no requirieran una instancia externa de Supabase.
-- Verificación manual con `TestClient` contra la aplicación y revisión de `/openapi.json`: `/docs` respondió 200; `POST /users` respondió 201 con `UserRegistrationResponse` (sin email ni contraseña/hash); `POST /auth/login` respondió 200 con `AccessToken` (sin email); y `GET /auth/me` respondió 200 con `AuthenticatedUser`, incluido email propio y perfil plano sin IDs internos.
-- La ejecución encontró que `/auth/me` pasaba un `Profile` interno a `AuthenticatedProfile`, provocando un error Pydantic. Se corrigió construyendo explícitamente la proyección `name`, `phone`, `address`; la suite completa pasó después del cambio.
-- Revisión de OpenAPI y contratos de prueba para los restantes endpoints tipados. Las rutas CSV, redirección y `204` se verifican como excepciones intencionales, sin forzar cuerpos JSON.
-
-### Clasificación histórica de Fase 1
-
-Se conserva aquí el estado observado antes de implementar Fase 2; las tablas de rutas separan el estado original del estado final tras implementación/verificación.
+Se conserva el estado observado antes de implementar la Fase 2. Las tablas de fases posteriores registran el contrato implementado junto con el estado original de cada ruta.
 
 - **Original ✅ (5):** `POST /auth/login`, `GET /auth/me`, `GET /inventory/products`, `POST /inventory/products`, `GET /inventory/products/{asset_id}`.
 - **Original ⚠️ (16):** `POST /users`, `GET /users`, `GET /users/{user_id}`, `PUT /users/{user_id}`, `GET /profiles/me`, `PUT /profiles/me`, `GET /api/suppliers`, `POST /api/suppliers`, `GET /api/suppliers/{supplier_id}`, `PATCH /api/suppliers/{supplier_id}`, `POST /api/incidents`, `GET /api/incidents`, `GET /api/incidents/{incident_id}`, `PATCH /api/incidents/{incident_id}/status`, `POST /inventory/orders/inbound`, `POST /inventory/orders/outbound`.
 - **Original ❌ (9):** `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/change-password`, `DELETE /users/{user_id}`, `GET /api/incidents/summary`, `POST /api/incidents/analyze`, `GET /api/incidents/results/export`, `GET /inventory/orders`, `GET /`.
 
-Todos los **30 endpoints** quedan ✅ como estado final. `DELETE /users/{user_id}` (204 sin cuerpo), `GET /api/incidents/results/export` (CSV) y `GET /` (redirect 302) son contratos de respuesta no JSON documentados y verificados; no se consideran faltantes que deban recibir un modelo JSON.
+## Fase 2 — Implementación y cambios por endpoint
+
+Se añadieron o ajustaron modelos de respuesta y de entrada, y se limitaron las proyecciones a los campos requeridos por los consumidores. Las tablas siguientes conservan el estado original y describen el contrato resultante.
 
 ## Autenticación y usuarios
 
@@ -68,7 +63,7 @@ Todos los **30 endpoints** quedan ✅ como estado final. `DELETE /users/{user_id
 | ✅ | ❌ | `GET /api/incidents/summary` | Métricas del gestor; shell backoffice. | `response_model=IncidentSummary`: agregado de mapas tipados. | OpenAPI/suite verificados: agregado compacto sin PII. |
 | ✅ | ⚠️ | `GET /api/incidents/{incident_id}` | Detalle individual; no se encontró uso UI directo. | `response_model=Incident` con descripción y timestamps. | OpenAPI/suite verificados: detalle tipado, sin campos personales ni relaciones. |
 | ✅ | ⚠️ | `PATCH /api/incidents/{incident_id}/status` | Cambio de estado; gestor backoffice. | `response_model=IncidentStatusResponse`; entrada `IncidentStatusPayload`. | OpenAPI/suite verificados: salida mínima y entrada separada. |
-| ✅ | ❌ | `POST /api/incidents/analyze` | Analizar CSV agregado; página estática de analizador. | `response_model=IncidentAnalysisResponse` y submodelo; entrada multipart documentada. | OpenAPI/suite verificados: métricas tipadas, sin filas, emails ni descripciones. |
+| ✅ | ❌ | `POST /api/incidents/analyze` | Analizar CSV agregado; página estática de analizador. | `response_model=IncidentAnalysisResponse` y esquema multipart explícito con archivo binario `file` requerido. | OpenAPI/suite verificados: entrada y salida documentadas; métricas tipadas, sin filas, emails ni descripciones. |
 | ✅ | ❌ | `GET /api/incidents/results/export` | Descargar CSV agregado; página estática de analizador. | `response_model=None`; respuesta `text/csv` y error JSON 404 documentados. | Excepción justificada y verificada: archivo no JSON, sin modelo incompatible. |
 | ✅ | ✅ | `GET /inventory/products` | Catálogo de activos y existencias; talent-pipeline. | `response_model=list[AssetResponse]`. | Contrato verificado: campos consumidos y stock calculado no escribible. |
 | ✅ | ✅ | `POST /inventory/products` | Crear activo; talent-pipeline. | `response_model=AssetResponse`; entrada `AssetRequest`. | OpenAPI/suite verificados: entrada/salida separadas; omite columnas internas. |
@@ -83,19 +78,29 @@ Todos los **30 endpoints** quedan ✅ como estado final. `DELETE /users/{user_id
 | --- | --- | --- | --- | --- |
 | ✅ | ❌ | `GET /` | Redirigir a backoffice. | `response_model=None`; `RedirectResponse` 302 a `/uis/backoffice/`; `Location` documentado. | Excepción justificada y verificada en OpenAPI: navegación no JSON; no se añade modelo incompatible. |
 
+## Fase 3 — Verificación
+
+- Suite backend: `DATABASE_URL=sqlite:////tmp/nexova-phase3-tests.db pytest -q services/api/tests` — **123 aprobadas, 0 fallos**. Se utilizó SQLite temporal para que las pruebas no requirieran una instancia externa de Supabase.
+- Verificación manual con `TestClient` contra la aplicación y revisión de `/openapi.json`: `/docs` respondió 200; `POST /users` respondió 201 con `UserRegistrationResponse` (sin email ni contraseña/hash); `POST /auth/login` respondió 200 con `AccessToken` (sin email); y `GET /auth/me` respondió 200 con `AuthenticatedUser`, incluido email propio y perfil plano sin IDs internos.
+- La ejecución encontró que `/auth/me` pasaba un `Profile` interno a `AuthenticatedProfile`, provocando un error Pydantic. Se corrigió construyendo explícitamente la proyección `name`, `phone`, `address`; la suite pasó después del cambio.
+- Se verificó en OpenAPI el cuerpo multipart de `/api/incidents/analyze` (`file` binario requerido) y su modelo de salida. También se revisaron los contratos tipados restantes y las excepciones intencionales CSV, redirección y `204` sin cuerpo.
+
+Todos los **30 endpoints** quedan ✅ como estado final. `DELETE /users/{user_id}` (204 sin cuerpo), `GET /api/incidents/results/export` (CSV) y `GET /` (redirect 302) son contratos de respuesta no JSON documentados y verificados; no se consideran faltantes que deban recibir un modelo JSON.
+
 ## Conteo de rutas
 
 La aplicación declara **30 endpoints**: auth (5), usuarios (5), perfiles (2), proveedores (4), incidencias CRUD/métricas (5), análisis/export (2), inventario (6) y redirección raíz (1). Clasificación original: **5 ✅, 16 ⚠️ y 9 ❌**. Estado final tras Fase 3: **30 ✅**, incluidas las excepciones documentadas de CSV, redirección y `204` sin cuerpo.
 
 ## Observaciones transversales
 
-### Cambios de Fase 2
+### Resumen de cambios de Fase 2
 
 - Se añadieron proyecciones de salida para registro, perfil, proveedores, incidencias y confirmaciones de movimientos; las entradas de escritura permanecen separadas y usan `extra="forbid"` donde corresponde.
 - Se tiparon respuestas de resumen/análisis y el historial de inventario con una unión discriminada; la relación `asset` es una proyección `{name, sku}` y se omiten claves foráneas/UUID de autor redundantes.
+- El endpoint `/api/incidents/analyze` declara en OpenAPI su cuerpo multipart con el campo `file` binario requerido, además del modelo de respuesta tipado.
 - Todas las rutas JSON declaran `response_model`; CSV, redirect 302 y DELETE 204 declaran `response_model=None` y describen sus respuestas no JSON/sin cuerpo en OpenAPI.
 - Pruebas de contrato añadidas/ajustadas para forma del listado de incidencias, sus esquemas OpenAPI y validación del request de salida de inventario.
-- El estado final de las tablas se marca ✅ tras completar la verificación. La clasificación de Fase 1 se conserva separadamente para el requisito de auditoría histórica.
+- El estado final de las tablas se marca ✅ tras completar la verificación. La clasificación original de Fase 1 se conserva separadamente para el requisito de auditoría histórica.
 
 1. **Credenciales y auth:** `User` sí contiene `hashed_password`, pero los endpoints de usuario expuestos usan esquemas públicos y no se observó fuga del hash. `POST /auth/login` retorna solo el token de acceso destinado al cliente. El registro, login y recuperación no reenvían email en el cuerpo; `/auth/me` puede devolver el email de la persona autenticada.
 2. **Respuestas sin modelo no son todas ORM crudo:** las respuestas faltantes son dicts de agregados, mensajes de confirmación, CSV, redirección, `204` o proyecciones manuales. No se identificó en este inventario un endpoint que retorne directamente un modelo ORM sin proyección; el riesgo comprobable es contrato no tipado, campos innecesarios o relaciones demasiado amplias.

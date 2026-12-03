@@ -87,6 +87,20 @@ def test_incident_analyzer_remains_available(api_client):
     assert response.json()["valid"] == 96
 
 
+def test_incident_analyzer_openapi_declares_multipart_file(api_client):
+    schema = api_client.get("/openapi.json").json()
+    operation = schema["paths"]["/api/incidents/analyze"]["post"]
+    request_body = operation["requestBody"]
+    file_schema = request_body["content"]["multipart/form-data"]["schema"]
+
+    assert request_body["required"] is True
+    assert file_schema["required"] == ["file"]
+    assert file_schema["properties"]["file"] == {"type": "string", "format": "binary"}
+    assert operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "IncidentAnalysisResponse"
+    )
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
