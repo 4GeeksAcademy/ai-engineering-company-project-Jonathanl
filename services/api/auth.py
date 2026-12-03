@@ -80,7 +80,19 @@ def current_user_details(
     profile = users.get_profile(current_user.id)
     if profile is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Perfil no encontrado.")
-    return AuthenticatedUser(email=current_user.email, role=current_user.role, profile=profile)
+    # ``Profile`` contains internal IDs that are intentionally absent from the
+    # authenticated response. Build the public projection explicitly rather
+    # than relying on Pydantic to coerce one model into another.
+    authenticated_profile = AuthenticatedProfile(
+        name=profile.name,
+        phone=profile.phone,
+        address=profile.address,
+    )
+    return AuthenticatedUser(
+        email=current_user.email,
+        role=current_user.role,
+        profile=authenticated_profile,
+    )
 
 
 async def send_password_reset_email(api_key: str, sender: str, recipient: str, reset_url: str) -> None:

@@ -1,74 +1,91 @@
 # Auditoría de serialización de la API
 
-**Fase:** 2 — contratos implementados; pendiente verificación de Fase 3
+**Fase:** 3 — verificación completada
 **Alcance:** endpoints HTTP declarados en `services/api/app.py` y routers incluidos por `create_app()`. Se revisaron los esquemas backend, la interfaz backoffice estática y el consumidor `uis/talent-pipeline` cuando llama a esta API.  
-**Fuera de alcance:** cambios a rutas, modelos, contratos o persistencia; verificación manual en `/docs` propia de la Fase 3.
+**Fuera de alcance:** cambios a rutas, modelos, contratos o persistencia fuera de los ajustes de serialización descritos en este informe.
 
 ## Criterios
 
 - ✅ **Ya serializado:** tiene `response_model` explícito y su proyección satisface al consumidor sin exponer campos innecesarios.
 - ⚠️ **Parcialmente serializado:** tiene `response_model`, pero el payload es demasiado amplio, el esquema no representa la respuesta prevista o el tipo/contrato está incompleto.
 - ❌ **Sin serializar:** no declara `response_model` explícito. Incluye respuestas dict, respuestas de texto/binarias, redirecciones y `204`; no significa necesariamente que FastAPI esté serializando un ORM crudo.
-- Los estados describen el código observado antes de cualquier implementación. Las respuestas de error y los códigos HTTP se anotan aparte cuando ayudan a comprender el contrato.
+- La columna «Estado original» conserva la clasificación anterior a la implementación; «Estado final» refleja el contrato implementado y verificado. Las respuestas de error y códigos HTTP se anotan aparte cuando ayudan a comprender el contrato.
 
 ## Resumen
 
-| Estado original | Cantidad | Observación |
+| Estado original (Fase 1) | Cantidad | Estado final (Fase 3) |
 | --- | ---: | --- |
-| ✅ | 5 | Contratos adecuados para el uso conocido. |
-| ⚠️ | 16 | Existe `response_model`, pero se identificó email no necesario en registro, IDs de perfil no usados, respuestas completas en confirmaciones y/o movimientos con relaciones/datos amplios. |
-| ❌ | 9 | Falta `response_model` explícito; incluye respuestas simples, agregación, archivo, redirección y `204` sin cuerpo. |
+| ✅ | 5 | ✅ |
+| ⚠️ | 16 | ✅ |
+| ❌ | 9 | ✅, con excepciones no JSON documentadas |
 
 > `DELETE /users/{user_id}` se marca ❌ por no declarar `response_model`, aunque `204 No Content` es un contrato correcto sin cuerpo y no debe recibir un modelo JSON. Se conserva la clasificación estricta por presencia de modelo y se registra la excepción semántica en su fila. Las rutas de archivo/redirección tampoco deben forzarse a modelos JSON incompatibles.
 
+## Verificación de Fase 3
+
+- Suite backend: `DATABASE_URL=sqlite:////tmp/nexova-phase3-tests.db pytest -q services/api/tests` — **122 aprobadas, 0 fallos**. Se utilizó SQLite temporal para que las pruebas no requirieran una instancia externa de Supabase.
+- Verificación manual con `TestClient` contra la aplicación y revisión de `/openapi.json`: `/docs` respondió 200; `POST /users` respondió 201 con `UserRegistrationResponse` (sin email ni contraseña/hash); `POST /auth/login` respondió 200 con `AccessToken` (sin email); y `GET /auth/me` respondió 200 con `AuthenticatedUser`, incluido email propio y perfil plano sin IDs internos.
+- La ejecución encontró que `/auth/me` pasaba un `Profile` interno a `AuthenticatedProfile`, provocando un error Pydantic. Se corrigió construyendo explícitamente la proyección `name`, `phone`, `address`; la suite completa pasó después del cambio.
+- Revisión de OpenAPI y contratos de prueba para los restantes endpoints tipados. Las rutas CSV, redirección y `204` se verifican como excepciones intencionales, sin forzar cuerpos JSON.
+
+### Clasificación histórica de Fase 1
+
+Se conserva aquí el estado observado antes de implementar Fase 2; las tablas de rutas separan el estado original del estado final tras implementación/verificación.
+
+- **Original ✅ (5):** `POST /auth/login`, `GET /auth/me`, `GET /inventory/products`, `POST /inventory/products`, `GET /inventory/products/{asset_id}`.
+- **Original ⚠️ (16):** `POST /users`, `GET /users`, `GET /users/{user_id}`, `PUT /users/{user_id}`, `GET /profiles/me`, `PUT /profiles/me`, `GET /api/suppliers`, `POST /api/suppliers`, `GET /api/suppliers/{supplier_id}`, `PATCH /api/suppliers/{supplier_id}`, `POST /api/incidents`, `GET /api/incidents`, `GET /api/incidents/{incident_id}`, `PATCH /api/incidents/{incident_id}/status`, `POST /inventory/orders/inbound`, `POST /inventory/orders/outbound`.
+- **Original ❌ (9):** `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/change-password`, `DELETE /users/{user_id}`, `GET /api/incidents/summary`, `POST /api/incidents/analyze`, `GET /api/incidents/results/export`, `GET /inventory/orders`, `GET /`.
+
+Todos los **30 endpoints** quedan ✅ como estado final. `DELETE /users/{user_id}` (204 sin cuerpo), `GET /api/incidents/results/export` (CSV) y `GET /` (redirect 302) son contratos de respuesta no JSON documentados y verificados; no se consideran faltantes que deban recibir un modelo JSON.
+
 ## Autenticación y usuarios
 
-| Estado | Método y ruta | Propósito / consumidor | Respuesta actual | Uso observado, riesgo y mejora propuesta |
+| Estado final | Estado original | Método y ruta | Propósito / consumidor | Respuesta actual | Uso observado, riesgo y verificación |
 | --- | --- | --- | --- | --- |
-| ✅ | `POST /auth/login` | Iniciar sesión; backoffice y talent-pipeline. | `response_model=AccessToken`: `access_token`, `token_type`. | El consumidor usa el token. No incluye credenciales ni email; el access token es requerido, aunque sensible. El modelo explicita la respuesta mínima esperada para autenticación. |
-| ✅ | `GET /auth/me` | Obtener cuenta autenticada; talent-pipeline. | `response_model=AuthenticatedUser`: `email`, `role`, `profile` (`Profile`). | La UI muestra el email y usa `profile.name`, `phone`, `address`. El email propio está permitido; no se observa consumo de `profile.id`/`user_id`. Evaluar una proyección de perfil de cuenta sin identificadores redundantes. No expone hash/token. |
-| ❌ | `POST /auth/forgot-password` | Solicitar recuperación; talent-pipeline. | `response_model=MessageResponse`; mensaje genérico, sin email en la respuesta. | Implementado: respuesta indistinguible ante cuenta inexistente/inactiva y sin token/email. |
-| ❌ | `POST /auth/reset-password` | Canjear token y contraseña nueva; talent-pipeline. | `response_model=MessageResponse`. | Implementado: confirma éxito sin devolver email, contraseña ni token. |
-| ❌ | `POST /auth/change-password` | Cambiar contraseña autenticada; talent-pipeline. | `response_model=MessageResponse`. | Implementado: confirmación explícita sin datos de cuenta/credenciales. |
-| ⚠️ | `POST /users` | Registro público; talent-pipeline. | `response_model=UserRegistrationResponse`: `id`, `is_active`, `role`, `created_at`. Entrada `UserCreate` restringida. | Implementado: proyección de registro sin email, contraseña ni hash. El rol se fija a `user`; el frontend solo evalúa éxito. |
-| ⚠️ | `GET /users` | Listar usuarios; solo admin. | `response_model=list[UserPublic]`. | Contrato tipado explícito y sin hash/token; conserva email/UUID/actividad/rol/alta porque no se encontró un consumidor que permita una reducción segura de la cuenta administrativa. Verificar necesidad funcional en Fase 3. |
-| ⚠️ | `GET /users/{user_id}` | Consultar cuenta propia o por admin. | `response_model=UserPublic`. | Contrato tipado explícito sin hash; conserva datos públicos de cuenta. No se encontró consumidor UI directo. |
-| ⚠️ | `PUT /users/{user_id}` | Actualizar email propio o rol por admin. | `response_model=UserPublic`; entrada `UserUpdate` con `extra="forbid"`. | Contrato de entrada separado y restringido; salida no expone hash ni token. Mantiene campos públicos de cuenta para compatibilidad. |
-| ❌ | `DELETE /users/{user_id}` | Eliminar cuenta por admin. | Sin `response_model`, status `204`; no retorna cuerpo. | Ningún payload JSON que optimizar. Preservar el contrato válido sin cuerpo; documentar el `204` como respuesta explícita en OpenAPI, sin añadir serializer JSON incompatible. |
-| ⚠️ | `GET /profiles/me` | Ver perfil propio; talent-pipeline. | `response_model=ProfileData`: `name`, `phone`, `address`. | Implementado: elimina IDs internos; la respuesta solo corresponde al usuario autenticado. |
-| ⚠️ | `PUT /profiles/me` | Actualizar perfil propio; talent-pipeline. | `response_model=ProfileData`; entrada `ProfileUpdate` restringida y separada. | Implementado: respuesta mínima consistente con lectura; la entrada rechaza campos extra. |
+| ✅ | ✅ | `POST /auth/login` | Iniciar sesión; backoffice y talent-pipeline. | `response_model=AccessToken`: `access_token`, `token_type`. | La verificación manual confirmó respuesta sin credenciales ni email. |
+| ✅ | ✅ | `GET /auth/me` | Obtener cuenta autenticada; talent-pipeline. | `response_model=AuthenticatedUser`: `email`, `role`, `profile` (`AuthenticatedProfile`). | Email propio permitido; perfil proyectado a `name`, `phone`, `address`. Verificado manualmente; no expone hash, token o IDs internos. |
+| ✅ | ❌ | `POST /auth/forgot-password` | Solicitar recuperación; talent-pipeline. | `response_model=MessageResponse`; mensaje genérico. | Verificado por OpenAPI/suite: mensaje indistinguible sin email/token. |
+| ✅ | ❌ | `POST /auth/reset-password` | Canjear token y contraseña nueva; talent-pipeline. | `response_model=MessageResponse`. | Verificado por OpenAPI/suite: confirmación sin email, contraseña ni token. |
+| ✅ | ❌ | `POST /auth/change-password` | Cambiar contraseña autenticada; talent-pipeline. | `response_model=MessageResponse`. | Verificado por OpenAPI/suite: confirmación sin datos de cuenta/credenciales. |
+| ✅ | ⚠️ | `POST /users` | Registro público; talent-pipeline. | `response_model=UserRegistrationResponse`: `id`, `is_active`, `role`, `created_at`. Entrada `UserCreate` restringida. | Verificado manualmente: sin email, contraseña ni hash; rol público fijo a `user`. |
+| ✅ | ⚠️ | `GET /users` | Listar usuarios; solo admin. | `response_model=list[UserPublic]`. | Contrato verificado por schema/OpenAPI y suite; sin hash/token. |
+| ✅ | ⚠️ | `GET /users/{user_id}` | Consultar cuenta propia o por admin. | `response_model=UserPublic`. | Contrato verificado por schema/OpenAPI y suite; sin hash. |
+| ✅ | ⚠️ | `PUT /users/{user_id}` | Actualizar email propio o rol por admin. | `response_model=UserPublic`; entrada `UserUpdate` restringida. | Entrada separada y salida sin hash/token; verificado por suite. |
+| ✅ | ❌ | `DELETE /users/{user_id}` | Eliminar cuenta por admin. | `response_model=None`, status `204`; sin cuerpo. | Excepción intencional y verificada en OpenAPI: no se fuerza un modelo JSON a `204`. |
+| ✅ | ⚠️ | `GET /profiles/me` | Ver perfil propio; talent-pipeline. | `response_model=ProfileData`: `name`, `phone`, `address`. | Verificado por schema/suite: elimina IDs internos. |
+| ✅ | ⚠️ | `PUT /profiles/me` | Actualizar perfil propio; talent-pipeline. | `response_model=ProfileData`; entrada `ProfileUpdate` restringida. | Verificado por schema/suite: respuesta mínima e input separado. |
 
 ## Proveedores, incidencias e inventario
 
-| Estado | Método y ruta | Propósito / consumidor | Respuesta actual | Uso observado, riesgo y mejora propuesta |
+| Estado final | Estado original | Método y ruta | Propósito / consumidor | Respuesta actual | Uso observado, riesgo y verificación |
 | --- | --- | --- | --- | --- |
-| ⚠️ | `GET /api/suppliers` | Listar y filtrar proveedores; backoffice. | `response_model=list[SupplierListItem]`: UUID, nombre, país, categorías, tarifa, moneda, `updated_at`, estado, renovación y email de contacto; omite notas. | Implementado: conserva email porque la tabla lo muestra, pero restringe el listado para excluir `notes`; detalle separado contiene notas. |
-| ⚠️ | `POST /api/suppliers` | Crear proveedor; backoffice. | `response_model=SupplierCreateResponse`: `id`, `name`; entrada `SupplierCreate` con `extra="forbid"`. | Implementado: respuesta compacta de confirmación, no repite notas ni email. |
-| ⚠️ | `GET /api/suppliers/{supplier_id}` | Consultar proveedor; sin consumidor directo localizado en UI. | `response_model=SupplierDetail`; listado compartido más `notes`. | Implementado: endpoint de detalle conserva notas expresamente; email de contacto se mantiene como dato de ficha. |
-| ⚠️ | `PATCH /api/suppliers/{supplier_id}` | Cambiar tarifa o estado; backoffice. | `response_model=SupplierUpdateResponse`; entrada `SupplierUpdate` restringida a tarifa/estado. | Implementado: solo expone identidad, tarifa/moneda, actualización y estado que el consumidor utiliza. |
-| ⚠️ | `POST /api/incidents` | Crear incidencia; gestor backoffice. | `response_model=IncidentCreateResponse`: id, título, estado y `created_at`; entrada `IncidentCreate` documentada en OpenAPI y rechaza extras. | Implementado: respuesta compacta suficiente para confirmar creación; no repite descripción. Se mantiene la validación personalizada que entrega errores 400 aptos para el formulario. |
-| ⚠️ | `GET /api/incidents` | Listado filtrable del gestor backoffice. | `response_model=list[IncidentListItem]`: id, título, descripción, categoría, estado, origen, sede y `created_at`. | Implementado: omite `updated_at`, que la tabla no presenta; mantiene descripción necesaria para el listado. |
-| ❌ | `GET /api/incidents/summary` | Métricas del gestor; shell backoffice. | `response_model=IncidentSummary`: total y mapas tipados de estados, categorías, orígenes y sedes. | Implementado: agregado compacto tipado, sin PII. |
-| ⚠️ | `GET /api/incidents/{incident_id}` | Detalle individual; no se encontró uso UI directo. | `response_model=Incident` con descripción y timestamps. | Esquema explícito de detalle separado del listado y de las confirmaciones; se conserva información para consumidores de detalle potenciales, sin campos personales ni relaciones. |
-| ⚠️ | `PATCH /api/incidents/{incident_id}/status` | Cambio de estado; gestor backoffice. | `response_model=IncidentStatusResponse`: id, estado y `updated_at`; entrada `IncidentStatusPayload` documentada en OpenAPI. | Implementado: respuesta mínima para confirmación y actualización; transiciones permitidas se mantienen. |
-| ❌ | `POST /api/incidents/analyze` | Analizar CSV agregado; página estática de analizador. | `response_model=IncidentAnalysisResponse` y submodelo `IncidentSatisfactionResponse`; entrada multipart documentada. | Implementado: métricas tipadas, media nullable; no devuelve filas, emails ni descripciones. |
-| ❌ | `GET /api/incidents/results/export` | Descargar CSV agregado; página estática de analizador. | `response_model=None`; `Response` `text/csv` al éxito o error JSON 404; respuesta documentada en OpenAPI. | Excepción justificada: archivo no JSON, no se fuerza modelo incompatible. |
-| ✅ | `GET /inventory/products` | Catálogo de activos y existencias; talent-pipeline. | `response_model=list[AssetResponse]`: id, nombre, SKU, categoría, oficina y stock calculado. | La tabla consume estos campos, incluido stock. Proyección compacta adecuada; `current_stock` se calcula, no debe aceptarse como entrada. |
-| ✅ | `POST /inventory/products` | Crear activo; talent-pipeline. | `response_model=AssetResponse`; entrada `AssetRequest` con los campos escribibles. | La pantalla obtiene el activo creado/seleccionado para flujos operativos y el esquema omite columnas internas. Mantener entrada y salida separadas. |
-| ✅ | `GET /inventory/products/{asset_id}` | Consultar activo/stock para validación de salida; talent-pipeline. | `response_model=AssetResponse`. | Consumidor usa `current_stock` (además de identidad del activo para presentación). Payload mínimo y adecuado. |
-| ⚠️ | `POST /inventory/orders/inbound` | Registrar entrada; talent-pipeline. | `response_model=AssetEntryResponse`: id, cantidad y nombre del activo; entrada `AssetEntryRequest` restringida. | Implementado: proyección compacta de confirmación sin FK, `user_uuid` ni relación anidada; conserva los campos usados por la UI. |
-| ⚠️ | `POST /inventory/orders/outbound` | Registrar salida; talent-pipeline. | `response_model=AssetExitResponse`: id, cantidad y nombre del activo; entrada `AssetExitRequest` restringida y validada por `model_validator`. | Implementado: confirmación compacta, autor interno omitido; categorías/oficinas y consistencia de asignación validadas en entrada. |
-| ❌ | `GET /inventory/orders` | Historial combinado de entradas y salidas; talent-pipeline. | `response_model=list[OrderResponse]`, unión discriminada entry/exit; campos comunes y activo proyectado `{name, sku}`, sin FK `asset_id` ni `user_uuid`. | Implementado: proyección explícita de relación necesaria y detalle específico por tipo (supplier o exit_type/assigned_to). |
+| ✅ | ⚠️ | `GET /api/suppliers` | Listar y filtrar proveedores; backoffice. | `response_model=list[SupplierListItem]`: campos de tabla, sin notas. | Contrato verificado; email se conserva porque se muestra en tabla y notas quedan para detalle. |
+| ✅ | ⚠️ | `POST /api/suppliers` | Crear proveedor; backoffice. | `response_model=SupplierCreateResponse`; entrada `SupplierCreate` con `extra="forbid"`. | OpenAPI/suite verificados: confirmación compacta sin notas/email. |
+| ✅ | ⚠️ | `GET /api/suppliers/{supplier_id}` | Consultar proveedor; sin consumidor directo localizado en UI. | `response_model=SupplierDetail`. | OpenAPI/suite verificados: detalle conserva notas expresamente como dato de ficha. |
+| ✅ | ⚠️ | `PATCH /api/suppliers/{supplier_id}` | Cambiar tarifa o estado; backoffice. | `response_model=SupplierUpdateResponse`; entrada `SupplierUpdate` limitada. | OpenAPI/suite verificados: proyección limitada a los campos usados por consumidor. |
+| ✅ | ⚠️ | `POST /api/incidents` | Crear incidencia; gestor backoffice. | `response_model=IncidentCreateResponse`; entrada `IncidentCreate` documentada. | OpenAPI/suite verificados: confirmación compacta; errores personalizados permanecen. |
+| ✅ | ⚠️ | `GET /api/incidents` | Listado filtrable del gestor backoffice. | `response_model=list[IncidentListItem]`. | OpenAPI/suite verificados: proyección de lista omite `updated_at` no presentado en tabla. |
+| ✅ | ❌ | `GET /api/incidents/summary` | Métricas del gestor; shell backoffice. | `response_model=IncidentSummary`: agregado de mapas tipados. | OpenAPI/suite verificados: agregado compacto sin PII. |
+| ✅ | ⚠️ | `GET /api/incidents/{incident_id}` | Detalle individual; no se encontró uso UI directo. | `response_model=Incident` con descripción y timestamps. | OpenAPI/suite verificados: detalle tipado, sin campos personales ni relaciones. |
+| ✅ | ⚠️ | `PATCH /api/incidents/{incident_id}/status` | Cambio de estado; gestor backoffice. | `response_model=IncidentStatusResponse`; entrada `IncidentStatusPayload`. | OpenAPI/suite verificados: salida mínima y entrada separada. |
+| ✅ | ❌ | `POST /api/incidents/analyze` | Analizar CSV agregado; página estática de analizador. | `response_model=IncidentAnalysisResponse` y submodelo; entrada multipart documentada. | OpenAPI/suite verificados: métricas tipadas, sin filas, emails ni descripciones. |
+| ✅ | ❌ | `GET /api/incidents/results/export` | Descargar CSV agregado; página estática de analizador. | `response_model=None`; respuesta `text/csv` y error JSON 404 documentados. | Excepción justificada y verificada: archivo no JSON, sin modelo incompatible. |
+| ✅ | ✅ | `GET /inventory/products` | Catálogo de activos y existencias; talent-pipeline. | `response_model=list[AssetResponse]`. | Contrato verificado: campos consumidos y stock calculado no escribible. |
+| ✅ | ✅ | `POST /inventory/products` | Crear activo; talent-pipeline. | `response_model=AssetResponse`; entrada `AssetRequest`. | OpenAPI/suite verificados: entrada/salida separadas; omite columnas internas. |
+| ✅ | ✅ | `GET /inventory/products/{asset_id}` | Consultar activo/stock para validación de salida; talent-pipeline. | `response_model=AssetResponse`. | Contrato verificado: contiene stock necesario para validación de salida. |
+| ✅ | ⚠️ | `POST /inventory/orders/inbound` | Registrar entrada; talent-pipeline. | `response_model=AssetEntryResponse`; entrada `AssetEntryRequest`. | Contrato verificado: proyección de confirmación sin FK ni autor interno. |
+| ✅ | ⚠️ | `POST /inventory/orders/outbound` | Registrar salida; talent-pipeline. | `response_model=AssetExitResponse`; entrada restringida y validada. | Contrato verificado: autor interno omitido; asignación validada en entrada. |
+| ✅ | ❌ | `GET /inventory/orders` | Historial combinado de entradas y salidas; talent-pipeline. | `response_model=list[OrderResponse]`, unión discriminada; activo `{name, sku}`. | Contrato verificado: relación proyectada sin FK redundante; detalle propio del movimiento conservado. |
 
 ## Rutas de infraestructura y respuestas no JSON
 
-| Estado | Método y ruta | Propósito / consumidor | Respuesta actual | Mejora / decisión propuesta |
+| Estado final | Estado original | Método y ruta | Propósito / consumidor | Respuesta actual | Mejora / decisión propuesta |
 | --- | --- | --- | --- | --- |
-| ❌ | `GET /` | Redirigir a backoffice. | `response_model=None`; `RedirectResponse` 302 a `/uis/backoffice/`; `Location` documentado. | Excepción justificada: respuesta de navegación no JSON; no se añade modelo incompatible. |
+| ✅ | ❌ | `GET /` | Redirigir a backoffice. | `response_model=None`; `RedirectResponse` 302 a `/uis/backoffice/`; `Location` documentado. | Excepción justificada y verificada en OpenAPI: navegación no JSON; no se añade modelo incompatible. |
 
 ## Conteo de rutas
 
-La aplicación declara **30 endpoints**: auth (5), usuarios (5), perfiles (2), proveedores (4), incidencias CRUD/métricas (5), análisis/export (2), inventario (6) y redirección raíz (1). Clasificación resultante: **5 ✅, 16 ⚠️ y 9 ❌**.
+La aplicación declara **30 endpoints**: auth (5), usuarios (5), perfiles (2), proveedores (4), incidencias CRUD/métricas (5), análisis/export (2), inventario (6) y redirección raíz (1). Clasificación original: **5 ✅, 16 ⚠️ y 9 ❌**. Estado final tras Fase 3: **30 ✅**, incluidas las excepciones documentadas de CSV, redirección y `204` sin cuerpo.
 
 ## Observaciones transversales
 
@@ -78,9 +95,9 @@ La aplicación declara **30 endpoints**: auth (5), usuarios (5), perfiles (2), p
 - Se tiparon respuestas de resumen/análisis y el historial de inventario con una unión discriminada; la relación `asset` es una proyección `{name, sku}` y se omiten claves foráneas/UUID de autor redundantes.
 - Todas las rutas JSON declaran `response_model`; CSV, redirect 302 y DELETE 204 declaran `response_model=None` y describen sus respuestas no JSON/sin cuerpo en OpenAPI.
 - Pruebas de contrato añadidas/ajustadas para forma del listado de incidencias, sus esquemas OpenAPI y validación del request de salida de inventario.
-- No se marca aún toda la tabla ✅: el estado de la columna conserva la clasificación histórica de Fase 1, conforme al requisito de actualizarla a ✅ únicamente después de completar Fase 3.
+- El estado final de las tablas se marca ✅ tras completar la verificación. La clasificación de Fase 1 se conserva separadamente para el requisito de auditoría histórica.
 
-1. **Credenciales y auth:** `User` sí contiene `hashed_password`, pero los endpoints de usuario expuestos usan `UserPublic`; no se observó fuga del hash. `POST /auth/login` retorna el token de acceso destinado al cliente. Ninguno de los flujos públicos de registro, login o recuperación debería reenviar email según el criterio de la tarea; `POST /users` es el caso observado que devuelve email en el cuerpo. `/auth/me` puede devolver el email de la persona autenticada.
+1. **Credenciales y auth:** `User` sí contiene `hashed_password`, pero los endpoints de usuario expuestos usan esquemas públicos y no se observó fuga del hash. `POST /auth/login` retorna solo el token de acceso destinado al cliente. El registro, login y recuperación no reenvían email en el cuerpo; `/auth/me` puede devolver el email de la persona autenticada.
 2. **Respuestas sin modelo no son todas ORM crudo:** las respuestas faltantes son dicts de agregados, mensajes de confirmación, CSV, redirección, `204` o proyecciones manuales. No se identificó en este inventario un endpoint que retorne directamente un modelo ORM sin proyección; el riesgo comprobable es contrato no tipado, campos innecesarios o relaciones demasiado amplias.
 3. **Entradas y salidas:** la API ya separa entradas en users, profiles, suppliers, incidents e inventory. `UserCreate`, `UserUpdate`, `ProfileUpdate`, `SupplierCreate`, `SupplierUpdate`, `IncidentCreate`, `IncidentStatusPayload` y los `*Request` de inventario limitan escrituras en distintos grados. Revisar validaciones de inventario y mantener `extra="forbid"` consistente como trabajo de fase posterior.
 4. **Consumidores:** la UI backoffice consume incidencias/proveedores/auth; talent-pipeline consume auth, perfiles e inventario. No se localizó una UI que use `GET /users`, `GET /users/{id}`, `PUT /users/{id}` o `GET /api/suppliers/{id}`; confirmar consumidores externos antes de alterar esos contratos.
