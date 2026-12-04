@@ -132,10 +132,6 @@ def get_asset(
     current_user: User = Depends(get_current_user),
 ):
     """Obtiene un activo específico con su stock actual."""
-    cache_key = _cache_key(session, current_user.id, f"product:{asset_id}")
-    cached = _products_cache.get(cache_key)
-    if cached is not None:
-        return cached
     asset = session.exec(select(Asset).where(Asset.id == asset_id)).first()
     if not asset:
         raise HTTPException(
