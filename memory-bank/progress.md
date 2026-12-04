@@ -37,3 +37,14 @@
 - No se generaron capturas de pantalla; falta una revisión visual en navegador con la API y una cuenta autenticada.
 - No se ha creado commit, hecho push ni abierto una Pull Request.
 - El trabajo de esta tarea no implementa las aplicaciones futuras ni el agente de selección como producto.
+
+## Optimización de caché y renderizado (2026-12-04)
+
+- Se instrumentaron latencias HTTP en `services/api/app.py`; el log registra método, path sin query string, status y duración.
+- Se añadió `scripts/benchmark_inventory_cache.py`, que solo trabaja sobre una nueva SQLite dentro del directorio temporal y genera datos sintéticos de inventario.
+- `GET /inventory/products` y `GET /inventory/orders` tienen TTL local de 30 s y 15 s, respectivamente. Las claves incluyen identidad del engine y UUID del usuario. Escrituras de producto y movimientos invalidan ambas cachés; detalle del activo no se cachea para evitar stock desactualizado en UI.
+- Benchmark con 200 activos y 1.000 entradas/salidas: products miss 114,08 ms mediana / 155,77 ms p95 y hit 3,87 / 8,31 ms; orders miss 570,56 / 756,19 ms y hit 37,35 / 58,90 ms. Son datos sintéticos de TestClient, no producción.
+- `uis/talent-pipeline` difiere `CandidateTable` y `CandidateNotes`; la carga de notas espera una acción del usuario. El resumen de stock usa un único `useMemo` con `[assets]`.
+- `CACHING_REPORT.md` documenta decisiones y revisión estimada de las 30 rutas de negocio. No hay métricas de frecuencia agregada en producción.
+- Validación: backend 126 tests aprobados; frontend typecheck, 6 tests y build pasaron. La instalación npm reportó 21 findings de auditoría que no fueron auto-arreglados.
+- Limitación: las cachés son por proceso; invalidación entre múltiples workers no está implementada. No se ha hecho commit/PR.

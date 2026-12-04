@@ -26,3 +26,27 @@ python scripts/seed_incidents.py ruta/al/historico.csv --db /tmp/incidents-test.
 
 La base por defecto es `data/runtime/suppliers.json`, compartida con la API
 local; `--db` permite elegir otra ruta, por ejemplo para pruebas aisladas.
+
+## Benchmark local de inventario
+
+`benchmark_inventory_cache.py` genera activos y movimientos sintéticos variados
+en una base SQLite nueva bajo el directorio temporal del sistema. Después mide
+la latencia HTTP mediana y p95 de `GET /inventory/products` y
+`GET /inventory/orders`, antes y después de insertar los datos. Usa un usuario
+sintético y no se conecta a Supabase. Rechaza rutas de base SQLite o TinyDB que
+ya existan; usa nombres nuevos para cada ejecución.
+
+Desde la raíz del repositorio y con el entorno virtual instalado:
+
+```bash
+.venv/bin/python scripts/benchmark_inventory_cache.py \
+	--db-path /tmp/nexova-inventory-benchmark-run1.sqlite3 \
+	--assets 200 --entries 1000 --exits 1000 --repetitions 15
+```
+
+La carga predeterminada contiene 200 activos, 1.000 entradas y 1.000 salidas.
+Las mediciones son sintéticas y locales; incluyen el overhead de TestClient y
+middleware, y no representan tráfico de producción ni garantizan el mismo
+rendimiento en otro entorno. La base y el archivo TinyDB acompañante
+`*-runtime.json` permanecen en `/tmp` para su inspección o eliminación
+explícita tras la prueba.

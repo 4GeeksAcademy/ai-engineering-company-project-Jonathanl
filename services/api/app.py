@@ -6,6 +6,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -101,6 +102,24 @@ def create_app(
     app = FastAPI(lifespan=lifespan)
     latest = None
     lock = Lock()
+
+    @app.middleware("http")
+    async def log_http_timing(request: Request, call_next):
+        started_at = perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            duration_ms = (perf_counter() - started_at) * 1000
+            logger.info(
+                "HTTP method=%s path=%s status=%d duration_ms=%.2f",
+                request.method,
+                request.url.path,
+                status_code,
+                duration_ms,
+            )
 
     @app.middleware("http")
     async def apply_response_headers(request: Request, call_next):
