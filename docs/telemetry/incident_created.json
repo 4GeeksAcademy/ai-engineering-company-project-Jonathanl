@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/incident_created.json",
+  "title": "incident_created telemetry event",
+  "description": "Contract for a successfully persisted incident using categorical fields only; never include its title or description.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "timestamp", "sessionId", "userId", "event_type", "schemaVersion", "requestId", "properties"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid", "description": "Unique event identifier; reuse on delivery retries."},
+    "timestamp": {"type": "string", "format": "date-time", "description": "ISO 8601 timestamp when persistence of the incident succeeds."},
+    "sessionId": {"type": ["string", "null"], "minLength": 1, "description": "Pseudonymous session identifier, or null when unavailable."},
+    "userId": {"type": ["string", "null"], "minLength": 1, "description": "Internal actor identifier only when explicitly available and approved; otherwise null."},
+    "event_type": {"const": "incident_created"},
+    "schemaVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "requestId": {"type": ["string", "null"], "minLength": 1, "description": "Request correlation identifier, or null when unavailable."},
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["incident_id", "category", "status", "origin", "branch"],
+      "properties": {
+        "incident_id": {"type": "string", "format": "uuid", "description": "Generated incident identifier for reconciliation; not a person identifier."},
+        "category": {"type": "string", "enum": ["technical_failure", "process_error", "client_complaint", "candidate_issue", "staff_issue", "sla_breach", "data_quality", "other"]},
+        "status": {"type": "string", "enum": ["open", "in_progress", "resolved", "discarded"], "description": "Status at creation time."},
+        "origin": {"type": "string", "enum": ["customer", "branch", "internal"]},
+        "branch": {"type": "string", "enum": ["central", "valencia_operations", "miami_office", "remote"]}
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "b19b98a2-b18d-4f0b-88e0-13ea0317881f",
+      "timestamp": "2026-12-06T12:21:06Z",
+      "sessionId": null,
+      "userId": null,
+      "event_type": "incident_created",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-incident-019",
+      "properties": {
+        "incident_id": "15271e1f-c3be-4c18-917a-b443052a45b6",
+        "category": "technical_failure",
+        "status": "open",
+        "origin": "internal",
+        "branch": "valencia_operations"
+      }
+    }
+  ]
+}

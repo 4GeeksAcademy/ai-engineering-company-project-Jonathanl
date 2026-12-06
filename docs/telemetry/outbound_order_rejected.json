@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/outbound_order_rejected.json",
+  "title": "outbound_order_rejected telemetry event",
+  "description": "Contract for a classified rejected inventory outbound request. The example is fictitious and contains no recipient or asset name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "timestamp", "sessionId", "userId", "event_type", "schemaVersion", "requestId", "properties"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid", "description": "Unique event identifier; reuse on delivery retries."},
+    "timestamp": {"type": "string", "format": "date-time", "description": "ISO 8601 timestamp when the rejection is determined."},
+    "sessionId": {"type": ["string", "null"], "minLength": 1, "description": "Pseudonymous session identifier, or null when unavailable."},
+    "userId": {"type": ["string", "null"], "minLength": 1, "description": "Internal user identifier, or null when unavailable; never a person's name."},
+    "event_type": {"const": "outbound_order_rejected"},
+    "schemaVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "requestId": {"type": ["string", "null"], "minLength": 1, "description": "Request correlation identifier, or null when unavailable."},
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason_code", "asset_id", "requested_quantity", "available_stock"],
+      "properties": {
+        "reason_code": {"type": "string", "enum": ["stock_insufficient", "asset_not_found", "invalid_exit_type", "assignment_mismatch", "policy_rejected", "other"], "description": "Controlled rejection code, not an exception/message string."},
+        "asset_id": {"type": ["string", "null"], "minLength": 1, "description": "Opaque non-personal asset identifier, or null if unavailable."},
+        "requested_quantity": {"type": ["integer", "null"], "minimum": 1, "description": "Requested positive quantity, if safely available."},
+        "available_stock": {"type": ["integer", "null"], "minimum": 0, "description": "Stock at rejection time; null if not applicable or not reliably calculated."}
+      },
+      "allOf": [
+        {"if": {"properties": {"reason_code": {"const": "stock_insufficient"}}, "required": ["reason_code"]}, "then": {"properties": {"available_stock": {"type": "integer", "minimum": 0}}}},
+        {"if": {"properties": {"reason_code": {"const": "asset_not_found"}}, "required": ["reason_code"]}, "then": {"properties": {"available_stock": {"const": null}}}}
+      ]
+    }
+  },
+  "examples": [
+    {
+      "eventId": "5699c272-07c4-43a8-91d8-e8dcc11d9137",
+      "timestamp": "2026-12-06T10:04:13Z",
+      "sessionId": "sess-demo-inventory-012",
+      "userId": "user-demo-042",
+      "event_type": "outbound_order_rejected",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-outbound-033",
+      "properties": {"reason_code": "stock_insufficient", "asset_id": "asset-demo-104", "requested_quantity": 12, "available_stock": 7}
+    }
+  ]
+}

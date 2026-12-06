@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/kit_cost_variance_detected.json",
+  "title": "kit_cost_variance_detected telemetry event",
+  "description": "Contract for an inbound order line whose unit cost exceeds the configured absolute percentage variance from historical cost for the same product and supplier. The example is fictitious.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "timestamp",
+    "sessionId",
+    "userId",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this event; reuse it on delivery retries."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone, recorded after the inbound line with the compared cost is confirmed."
+    },
+    "sessionId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Pseudonymous session identifier, or null when unavailable (for example, a background process)."
+    },
+    "userId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Internal user identifier, or null for a system-initiated operation. Never a person's name."
+    },
+    "event_type": {
+      "const": "kit_cost_variance_detected"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic schema version."
+    },
+    "requestId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Correlation identifier linking the request and backend logs; null when unavailable."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "office",
+        "product_id",
+        "product_category",
+        "programme_id",
+        "quantity",
+        "currency",
+        "order_id",
+        "supplier_id",
+        "unit_cost",
+        "historical_unit_cost",
+        "variance_percent",
+        "threshold_percent"
+      ],
+      "properties": {
+        "office": {
+          "type": "string",
+          "enum": ["valencia", "miami"]
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable product identifier; must not contain a person's name."
+        },
+        "product_category": {
+          "type": "string",
+          "enum": ["training_kit", "certification", "onboarding_equipment"]
+        },
+        "programme_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable programme or area identifier."
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Quantity in the confirmed inbound order line."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["EUR", "USD"]
+        },
+        "order_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the confirmed inbound order."
+        },
+        "supplier_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable opaque supplier identifier; do not send supplier name or free-text supplier data."
+        },
+        "unit_cost": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Confirmed current unit cost in the office's native currency."
+        },
+        "historical_unit_cost": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Historical comparison unit cost for the same product and supplier, in the same office and currency."
+        },
+        "variance_percent": {
+          "type": "number",
+          "description": "Signed percentage: (unit_cost - historical_unit_cost) / historical_unit_cost * 100. Emission requires absolute variance to exceed threshold_percent."
+        },
+        "threshold_percent": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Configured absolute variance threshold in percent; the 10% value in the briefing is an example, not an approved default."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": { "const": "valencia" }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": { "const": "EUR" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": { "const": "miami" }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": { "const": "USD" }
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "eventId": "22ad8ccb-e116-4b80-b1c6-82973908f57c",
+      "timestamp": "2026-12-06T14:02:10Z",
+      "sessionId": "sess-demo-035",
+      "userId": "user-demo-042",
+      "event_type": "kit_cost_variance_detected",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-e241",
+      "properties": {
+        "office": "miami",
+        "product_id": "prod-demo-training-kit-006",
+        "product_category": "training_kit",
+        "programme_id": "prog-demo-ventas-b2b",
+        "quantity": 30,
+        "currency": "USD",
+        "order_id": "inbound-demo-1018",
+        "supplier_id": "supplier-demo-023",
+        "unit_cost": 22.0,
+        "historical_unit_cost": 20.0,
+        "variance_percent": 10.0,
+        "threshold_percent": 10.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/stock_threshold_triggered.json",
+  "title": "stock_threshold_triggered telemetry event",
+  "description": "Contract for a downward crossing of a configured inventory minimum. The example uses fictitious identifiers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "timestamp",
+    "sessionId",
+    "userId",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this event; reuse it on delivery retries."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone, recorded when the confirmed stock movement crosses the threshold."
+    },
+    "sessionId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Pseudonymous session identifier, or null when unavailable (for example, a background process)."
+    },
+    "userId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Internal user identifier, or null for a system-initiated operation. Never a person's name."
+    },
+    "event_type": {
+      "const": "stock_threshold_triggered"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic schema version."
+    },
+    "requestId": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Correlation identifier linking the request and backend logs; null when no request context exists."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "office",
+        "product_id",
+        "product_category",
+        "programme_id",
+        "quantity",
+        "currency",
+        "stock_before",
+        "minimum_stock",
+        "triggering_order_id"
+      ],
+      "properties": {
+        "office": {
+          "type": "string",
+          "enum": ["valencia", "miami"]
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable product identifier; must not contain a person's name."
+        },
+        "product_category": {
+          "type": "string",
+          "enum": ["training_kit", "certification", "onboarding_equipment"]
+        },
+        "programme_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable programme or area identifier."
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Stock after the confirmed movement; must be strictly below minimum_stock."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["EUR", "USD"]
+        },
+        "stock_before": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Stock immediately before the movement; must be at or above minimum_stock."
+        },
+        "minimum_stock": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Configured minimum stock at the time of the crossing."
+        },
+        "triggering_order_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the confirmed outbound order that caused the downward crossing."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": { "const": "valencia" }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": { "const": "EUR" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": { "const": "miami" }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": { "const": "USD" }
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "eventId": "d4be39cc-70ef-4df1-a070-4a312905107a",
+      "timestamp": "2026-12-06T12:03:45Z",
+      "sessionId": "sess-demo-022",
+      "userId": "user-demo-042",
+      "event_type": "stock_threshold_triggered",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-bf52",
+      "properties": {
+        "office": "valencia",
+        "product_id": "prod-demo-training-kit-001",
+        "product_category": "training_kit",
+        "programme_id": "prog-demo-ventas-b2b",
+        "quantity": 4,
+        "currency": "EUR",
+        "stock_before": 12,
+        "minimum_stock": 5,
+        "triggering_order_id": "outbound-demo-2012"
+      }
+    }
+  ]
+}

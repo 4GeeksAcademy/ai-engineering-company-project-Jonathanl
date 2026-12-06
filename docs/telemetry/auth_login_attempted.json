@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/auth_login_attempted.json",
+  "title": "auth_login_attempted telemetry event",
+  "description": "Contract for a processed login attempt. Never include submitted credentials or identifiers in properties.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "timestamp", "sessionId", "userId", "event_type", "schemaVersion", "requestId", "properties"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid", "description": "Unique event identifier; reuse on delivery retries."},
+    "timestamp": {"type": "string", "format": "date-time", "description": "ISO 8601 timestamp when the login attempt outcome is determined."},
+    "sessionId": {"type": ["string", "null"], "minLength": 1, "description": "Pseudonymous session identifier, or null when unavailable."},
+    "userId": {"type": ["string", "null"], "minLength": 1, "description": "Internal user ID only on authenticated success; null on failure."},
+    "event_type": {"const": "auth_login_attempted"},
+    "schemaVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "requestId": {"type": ["string", "null"], "minLength": 1, "description": "Request correlation identifier, or null when unavailable."},
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "reason_code"],
+      "properties": {
+        "result": {"type": "string", "enum": ["success", "failure"]},
+        "reason_code": {"type": ["string", "null"], "enum": ["authenticated", "authentication_failed", null], "description": "Generic controlled outcome; do not distinguish unknown user, inactive account, or incorrect password."}
+      },
+      "allOf": [
+        {"if": {"properties": {"result": {"const": "success"}}, "required": ["result"]}, "then": {"properties": {"reason_code": {"const": "authenticated"}}}},
+        {"if": {"properties": {"result": {"const": "failure"}}, "required": ["result"]}, "then": {"properties": {"reason_code": {"const": "authentication_failed"}}}}
+      ]
+    }
+  },
+  "examples": [
+    {
+      "eventId": "9fb8759c-7037-4a19-a516-3ef8c7dd1324",
+      "timestamp": "2026-12-06T09:18:42Z",
+      "sessionId": null,
+      "userId": null,
+      "event_type": "auth_login_attempted",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-auth-007",
+      "properties": {"result": "failure", "reason_code": "authentication_failed"}
+    }
+  ]
+}
