@@ -16,7 +16,7 @@ Los eventos adicionales documentados al final amplían el alcance inicial. Sus c
 
 ### Contrato
 
-El envelope estándar incluye `eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId` y `properties`. `event_type` debe ser exactamente `inbound_order_created`. El JSON Schema y un ejemplo con identificadores ficticios están en [`inbound_order_created.json`](./inbound_order_created.json).
+El envelope estándar incluye `event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId` y `properties`. `event_type` debe ser exactamente `inbound_order_created`. El JSON Schema y un ejemplo con identificadores ficticios están en [`inbound_order_created.json`](./inbound_order_created.json).
 
 `properties` contiene como mínimo los campos requeridos por el briefing: `office`, `product_id`, `product_category`, `programme_id`, `quantity` y `currency`. Para responder la hipótesis de costo y poder comparar el historial del mismo proveedor/material, el contrato propuesto también incluye `order_id`, `supplier_id`, `unit_cost` y `total_cost`. Los costos son importes decimales no negativos en la moneda de la oficina; no se convierten monedas en telemetría. `supplier_id` es un identificador estable, no el nombre del proveedor.
 
@@ -24,8 +24,8 @@ El envelope estándar incluye `eventId`, `timestamp` ISO 8601, `sessionId`, `use
 
 - No incluir nombres de candidatos, clientes o consultores ni datos de destinatarios. No enviar el campo `supplier` de texto libre que actualmente acepta la API; usar un identificador opaco de proveedor.
 - `quantity` debe ser un entero positivo; costes, números no negativos; `office` y `currency` deben corresponderse: Valencia/EUR, Miami/USD.
-- `eventId` identifica de forma única la emisión. `order_id` permite deduplicar/reconciliar la entrada. Reintentos de entrega del mismo evento deben conservar su `eventId`.
-- El registro de usuario puede usar el identificador interno (`userId`) exigido por el envelope; nunca debe incluir el nombre del usuario.
+- `event_id` identifica de forma única la emisión. `order_id` permite deduplicar/reconciliar la entrada. Reintentos de entrega del mismo evento deben conservar su `event_id`.
+- El registro de usuario puede usar el identificador interno (`user_id`) exigido por el envelope; nunca debe incluir el nombre del usuario.
 
 ### Brecha respecto al modelo actual
 
@@ -43,7 +43,7 @@ La ruta actual `POST /inventory/orders/inbound` persiste una entrada (`AssetEntr
 
 ### Contrato
 
-El envelope estándar se mantiene igual: `eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre debe ser exactamente `outbound_order_created`. El JSON Schema con ejemplo ficticio está en [`outbound_order_created.json`](./outbound_order_created.json).
+El envelope estándar se mantiene igual: `event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre debe ser exactamente `outbound_order_created`. El JSON Schema con ejemplo ficticio está en [`outbound_order_created.json`](./outbound_order_created.json).
 
 `properties` incluye los campos mínimos del briefing: `office`, `product_id`, `product_category`, `programme_id`, `quantity` y `currency`. Se añade `order_id` para identificar/reconciliar la salida y `delivery_type` para distinguir asignación de consumo, equivalente a los tipos actualmente permitidos (`allocation`/`consumption`) en la API. No se captura `assigned_to`, ya que puede contener un nombre o identificador personal.
 
@@ -51,7 +51,7 @@ El envelope estándar se mantiene igual: `eventId`, `timestamp` ISO 8601, `sessi
 
 - Nunca incluir nombres ni identificadores de candidatos, clientes, consultores o agentes en `properties`. Se mide la demanda de material agregada por programa, no quién recibió la entrega.
 - `quantity` debe ser entero positivo; `office` solo `valencia` o `miami`; `currency` debe corresponder a la oficina (EUR/USD, respectivamente).
-- Emitir una sola vez por salida persistida; reintentos de publicación conservan `eventId`. `order_id` vincula las líneas de una misma orden.
+- Emitir una sola vez por salida persistida; reintentos de publicación conservan `event_id`. `order_id` vincula las líneas de una misma orden.
 - El envelope puede usar el identificador interno del usuario que registró la operación; no incluir nombres.
 
 ### Brecha respecto al modelo actual
@@ -70,7 +70,7 @@ La ruta actual `POST /inventory/orders/outbound` persiste `AssetExit` con `asset
 
 ### Contrato
 
-El envelope estándar se mantiene: `eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre es exactamente `stock_threshold_triggered`; el JSON Schema y el ejemplo ficticio están en [`stock_threshold_triggered.json`](./stock_threshold_triggered.json).
+El envelope estándar se mantiene: `event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre es exactamente `stock_threshold_triggered`; el JSON Schema y el ejemplo ficticio están en [`stock_threshold_triggered.json`](./stock_threshold_triggered.json).
 
 `properties` contiene los seis campos mínimos del briefing: `office`, `product_id`, `product_category`, `programme_id`, `quantity` y `currency`. Para hacer interpretable y auditable la alerta, se define `quantity` como el stock resultante (posterior a la salida), y se añaden `stock_before`, `minimum_stock` y `triggering_order_id`. `stock_before` debe ser igual o mayor al mínimo y `quantity` estrictamente menor. La oficina y moneda deben corresponder (Valencia/EUR, Miami/USD); no se convierte moneda.
 
@@ -78,7 +78,7 @@ El envelope estándar se mantiene: `eventId`, `timestamp` ISO 8601, `sessionId`,
 
 - No incluir destinatarios, nombres ni identificadores de candidatos, clientes, consultores o agentes.
 - Registrar el stock y umbral como enteros no negativos; `minimum_stock` debe ser mayor que cero y `quantity < minimum_stock <= stock_before`.
-- Crear el evento usando el estado confirmado de la transacción de salida. Mantener estable `eventId` durante reintentos y usar `triggering_order_id` para trazar el movimiento sin identificar al destinatario.
+- Crear el evento usando el estado confirmado de la transacción de salida. Mantener estable `event_id` durante reintentos y usar `triggering_order_id` para trazar el movimiento sin identificar al destinatario.
 - No inferir una alerta a partir de una lectura periódica del inventario: debe observarse el cruce descendente, para evitar duplicados.
 
 ### Brecha respecto al modelo actual
@@ -97,14 +97,14 @@ El inventario actual calcula stock como entradas menos salidas, pero en los mode
 
 ### Contrato
 
-El envelope estándar incluye `eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId` y `properties`; el nombre es exactamente `direct_stock_edit_rejected`. El JSON Schema y el ejemplo ficticio están en [`direct_stock_edit_rejected.json`](./direct_stock_edit_rejected.json).
+El envelope estándar incluye `event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId` y `properties`; el nombre es exactamente `direct_stock_edit_rejected`. El JSON Schema y el ejemplo ficticio están en [`direct_stock_edit_rejected.json`](./direct_stock_edit_rejected.json).
 
 `properties` contiene los seis campos mínimos del briefing: `office`, `product_id`, `product_category`, `programme_id`, `quantity` y `currency`. Para que la métrica explique el intento sin confundirlo con un cambio aplicado, `quantity` representa el stock que la solicitud intentó establecer (valor solicitado), no el stock final; se añade `stock_before` y un `rejection_reason` de código fijo `direct_edit_not_allowed`. Ambos valores de stock son enteros no negativos. La moneda se incluye porque el briefing la exige para todos los eventos de inventario, aunque no se usa para valorar este intento; debe corresponder a la oficina.
 
 ### Privacidad y calidad
 
 - No capturar el cuerpo bruto de la petición, nombres, datos del objetivo de la modificación ni ningún identificador de candidato, cliente o consultor.
-- Usar el `userId` interno/pseudónimo del envelope para atribuir el intento; nunca un nombre. Evitar IP y user-agent en `properties` salvo una necesidad y política de privacidad aprobadas por separado.
+- Usar el `user_id` interno/pseudónimo del envelope para atribuir el intento; nunca un nombre. Evitar IP y user-agent en `properties` salvo una necesidad y política de privacidad aprobadas por separado.
 - `quantity` significa valor solicitado y no cantidad entregada; `stock_before` representa el valor vigente conocido al momento del rechazo. Ninguno implica que el stock haya sido modificado.
 - Un evento por rechazo; proteger la ingestión frente a abuso (límites de tasa en el pipeline) sin descartar silenciosamente eventos de seguridad.
 
@@ -128,7 +128,7 @@ El briefing da como ejemplo un umbral del 10%, pero no fija una política defini
 
 ### Contrato
 
-El envelope estándar incluye `eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre debe ser exactamente `kit_cost_variance_detected`; el JSON Schema y un ejemplo ficticio están en [`kit_cost_variance_detected.json`](./kit_cost_variance_detected.json).
+El envelope estándar incluye `event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId` y `properties`. El nombre debe ser exactamente `kit_cost_variance_detected`; el JSON Schema y un ejemplo ficticio están en [`kit_cost_variance_detected.json`](./kit_cost_variance_detected.json).
 
 `properties` incluye los seis campos mínimos del briefing (`office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`) y los identificadores/campos necesarios para explicar la comparación: `order_id`, `supplier_id`, `unit_cost`, `historical_unit_cost`, `variance_percent` y `threshold_percent`. Los costos actuales e históricos están expresados en la moneda local de la oficina. No se incluye el nombre del proveedor.
 
@@ -137,7 +137,7 @@ El envelope estándar incluye `eventId`, `timestamp` ISO 8601, `sessionId`, `use
 - No incluir nombres ni identificadores de candidatos, clientes o consultores. `supplier_id`, `product_id`, `programme_id` y `order_id` deben ser identificadores opacos/estables, no nombres ni texto libre.
 - Costos no negativos; `historical_unit_cost` debe ser mayor que cero para calcular variación; `threshold_percent` no negativo. `variance_percent` puede ser negativo cuando el costo baja y la desviación absoluta supera el umbral.
 - Mantener la moneda nativa (`EUR` para Valencia, `USD` para Miami); no convertir monedas en telemetría.
-- Emitir una vez por línea de entrada confirmada que cumpla la regla. Conservar `eventId` al reintentar publicar.
+- Emitir una vez por línea de entrada confirmada que cumpla la regla. Conservar `event_id` al reintentar publicar.
 
 ### Brecha respecto al modelo actual y decisiones pendientes
 
@@ -145,7 +145,7 @@ El modelo actual `AssetEntry` contiene cantidad, proveedor textual, oficina, tim
 
 ## Eventos adicionales seleccionados
 
-Los siguientes eventos fueron seleccionados para ampliar la observabilidad de autenticación, rechazos de inventario e incidencias. Cada uno conserva el envelope estándar (`eventId`, `timestamp` ISO 8601, `sessionId`, `userId`, `event_type`, `schemaVersion`, `requestId`, `properties`); los identificadores de contexto pueden ser `null` cuando no estén disponibles. Los schemas son contratos objetivo y no describen instrumentación ya desplegada.
+Los siguientes eventos fueron seleccionados para ampliar la observabilidad de autenticación, rechazos de inventario e incidencias. Cada uno conserva el envelope estándar (`event_id`, `timestamp` ISO 8601, `session_id`, `user_id`, `event_type`, `schemaVersion`, `requestId`, `properties`); los identificadores de contexto pueden ser `null` cuando no estén disponibles. Los schemas son contratos objetivo y no describen instrumentación ya desplegada.
 
 ## `auth_login_attempted`
 
@@ -164,9 +164,9 @@ El `event_type` es exactamente `auth_login_attempted`; el JSON Schema y un ejemp
 ### Privacidad y calidad
 
 - Nunca incluir email, username, contraseña, hash de contraseña, token, IP, user-agent ni el cuerpo de la petición.
-- En éxito puede asociarse el `userId` interno de la cuenta autenticada. En fallo, `userId` debe ser `null`: no asociar el intento con el username/email enviado ni intentar identificar una cuenta.
+- En éxito puede asociarse el `user_id` interno de la cuenta autenticada. En fallo, `user_id` debe ser `null`: no asociar el intento con el username/email enviado ni intentar identificar una cuenta.
 - No incluir detalles de excepción ni mensajes de respuesta; usar solo los códigos controlados del schema. Proteger las métricas agregadas frente a cardinalidad/volumen abusivos.
-- Usar un `eventId` único por intento y conservarlo en reintentos de publicación; `requestId` y `sessionId` pueden ser `null` si el contexto no está disponible.
+- Usar un `event_id` único por intento y conservarlo en reintentos de publicación; `requestId` y `session_id` pueden ser `null` si el contexto no está disponible.
 
 ### Brecha respecto al código actual
 
@@ -180,7 +180,7 @@ El `event_type` es exactamente `auth_login_attempted`; el JSON Schema y un ejemp
 - **Hipótesis:** identificar motivos y recursos que concentran intentos de salida no realizables, para corregir disponibilidad, datos o reglas operativas.
 - **Decisión habilitada:** priorizar reposición, revisión de datos de inventario o ajustes del proceso según el motivo agregado.
 - **Consumo:** usar streaming únicamente para motivos que requieran intervención operativa inmediata; agregar el resto por día/semana en batch. No convertir cada rechazo en una alerta individual por defecto.
-- **Granularidad:** un evento por solicitud rechazada. Reintentos de publicación conservan `eventId`; un nuevo intento HTTP es un evento distinto.
+- **Granularidad:** un evento por solicitud rechazada. Reintentos de publicación conservan `event_id`; un nuevo intento HTTP es un evento distinto.
 
 ### Contrato
 
@@ -191,7 +191,7 @@ El `event_type` es exactamente `outbound_order_rejected`; el JSON Schema con eje
 - No incluir `assigned_to`, nombres de activos, destinatarios, texto libre, detalles de excepción ni identificadores de candidatos/clientes/consultores. `asset_id` solo puede usarse como identificador opaco y no personal.
 - `requested_quantity` debe ser positivo y `available_stock` no negativo. No emitir disponibilidad si el motivo no es falta de stock o si no se pudo calcular con fiabilidad.
 - Usar un código de rechazo de lista controlada; los errores de validación, autenticación, transporte o servidor no deben mapearse automáticamente a `other` sin una política de clasificación aprobada.
-- `userId` puede usar el identificador interno del actor autenticado; no incluir su nombre. Contexto de sesión y request puede ser nulo.
+- `user_id` puede usar el identificador interno del actor autenticado; no incluir su nombre. Contexto de sesión y request puede ser nulo.
 
 ### Brecha respecto al código actual
 
@@ -214,9 +214,96 @@ El `event_type` es exactamente `incident_created`; el JSON Schema con ejemplo fi
 ### Privacidad y calidad
 
 - Excluir siempre `title` y `description`, así como cualquier texto libre, datos de contacto, identificadores de candidatos/clientes/consultores y adjuntos.
-- No inferir ni añadir un `created_by`: el modelo/persistencia revisados no exponen actualmente ese dato en el registro. `userId` del envelope solo se incluirá si la identidad autenticada está disponible de forma explícita y su uso está aprobado; en otro caso será `null`.
-- Validar los valores categóricos contra los enums del modelo. Mantener el mismo `eventId` en reintentos para evitar doble conteo; `incident_id` es la clave de la entidad, no sustituye al ID de evento.
+- No inferir ni añadir un `created_by`: el modelo/persistencia revisados no exponen actualmente ese dato en el registro. `user_id` del envelope solo se incluirá si la identidad autenticada está disponible de forma explícita y su uso está aprobado; en otro caso será `null`.
+- Validar los valores categóricos contra los enums del modelo. Mantener el mismo `event_id` en reintentos para evitar doble conteo; `incident_id` es la clave de la entidad, no sustituye al ID de evento.
 
 ### Brecha respecto al código actual
 
-`services/api/incident_routes.py` valida el payload con `IncidentCreate` y llama a `IncidentStore.create`; el registro generado tiene UUID y timestamps. Los campos categóricos `category`, `status`, `origin` y `branch` son enums conocidos. La ruta está protegida por autenticación, pero no pasa el usuario a `IncidentStore.create`, y el modelo no almacena `created_by`; no se debe atribuir la creación sin definir ese vínculo. La emisión debe ocurrir después de la inserción exitosa y omitir expresamente `title`/`description`. `sessionId` y `requestId` requieren un contexto de correlación que no aparece en el flujo revisado.
+`services/api/incident_routes.py` valida el payload con `IncidentCreate` y llama a `IncidentStore.create`; el registro generado tiene UUID y timestamps. Los campos categóricos `category`, `status`, `origin` y `branch` son enums conocidos. La ruta está protegida por autenticación, pero no pasa el usuario a `IncidentStore.create`, y el modelo no almacena `created_by`; no se debe atribuir la creación sin definir ese vínculo. La emisión debe ocurrir después de la inserción exitosa y omitir expresamente `title`/`description`. `session_id` y `requestId` requieren un contexto de correlación que no aparece en el flujo revisado.
+
+## Oportunidades adicionales de observabilidad
+
+Estos eventos completan el catálogo propuesto con validación de inventario, expiración de sesiones, rendimiento, errores de frontend y navegación. Sus hipótesis y decisiones están acotadas para evitar captura «por si acaso».
+
+## `inventory_validation_failed` (propuesto)
+
+- **Capturamos `inventory_validation_failed` porque necesitamos saber** qué tipos de orden y etapas de validación fallan con mayor frecuencia, **lo que nos permite tomar la decisión** de corregir reglas confusas, UX o datos de catálogo.
+- **Disparador/granularidad:** un evento por fallo controlado de validación o regla de negocio en solicitudes de entrada/salida, nunca por excepción interna sin clasificar. Excluir fallos de autenticación y transporte.
+- **Allowlist `properties`:** `order_type`, `failure_stage`, `reason_code`, `asset_id` (opcional y opaco). No incluir el valor inválido, el cuerpo, mensajes de validación, ruta cruda ni stack trace.
+- **Entrega:** captura en el momento del fallo para que un pico pueda detectarse operativamente; análisis de distribución por motivo en batch. Limitar tasa por usuario/ventana y agregar avisos para evitar que un error de cliente genere ruido excesivo.
+- **PII:** potencialmente el request puede contener datos libres; descartar el payload y emitir exclusivamente enums/códigos permitidos. La instrumentación debe clasificar antes de emitir.
+- **Brecha:** los errores de validación pueden surgir en FastAPI antes de la ruta; para cubrirlos habrá que añadir un handler/middleware que extraiga solo tipos de campo predefinidos sin registrar valores.
+
+## `api_session_expired` (propuesto)
+
+- **Capturamos `api_session_expired` porque necesitamos saber** cuántas solicitudes autenticadas fallan por token expirado o inválido y en qué áreas ocurre, **lo que nos permite tomar la decisión** de mejorar renovación de sesión y reducir interrupciones en el backoffice.
+- **Disparador/granularidad:** un evento por solicitud a endpoint protegido cuyo middleware clasifique como token expirado, token inválido o credenciales ausentes; si el producto decide contar sesiones y no solicitudes, deduplicar por `session_id` dentro de una ventana definida.
+- **Allowlist `properties`:** `route_group`, `auth_outcome`. Nunca token, cabecera Authorization, URL completa, query string ni identificadores enviados en credenciales.
+- **Entrega:** el conteo agregado puede procesarse en batch; usar ventana corta/stream solo si un pico afecta acceso operativo. Throttle: máximo una emisión por `session_id` y grupo de ruta cada minuto, manteniendo un contador agregado de los suprimidos.
+- **PII:** `user_id` y `session_id` pueden ser identificadores seudónimos; restringir acceso y retención, y usar `null` cuando no se pueda asociar de forma segura.
+- **Brecha:** la API usa JWT y dependencias de autenticación, pero no se verificó un evento diferenciado de expiración; se requiere clasificador seguro y emisión desde el manejo común de autenticación.
+
+## `api_latency_recorded` (propuesto)
+
+- **Capturamos `api_latency_recorded` porque necesitamos saber** qué familias de endpoints tardan más y con qué clase de respuesta, **lo que nos permite tomar la decisión** de optimizar o escalar primero los flujos que degradan la operación.
+- **Disparador/granularidad:** medición por solicitud completada, pero publicar agregados por ruta agrupada y ventana temporal en lugar de cada muestra individual en el pipeline analítico.
+- **Allowlist `properties`:** `route_group`, `method`, `status_class`, `duration_ms`. No incluir URL cruda, query, body ni identificadores de recurso.
+- **Entrega:** batch periódico para tendencias y alertas sobre percentiles; stream solo para detectar degradación crítica si un umbral de SLO acordado lo exige. Muestreo configurable (por ejemplo, 10% en tráfico normal y 100% para errores/latencias extremas) y límites de volumen.
+- **PII:** no es necesaria para la hipótesis; `session_id`, `user_id` y `requestId` deben ser nulos en métricas agregadas salvo necesidad de diagnóstico aprobada.
+- **Brecha:** middleware HTTP puede medir duración, método y clase HTTP; falta definir grupos de rutas, SLO y retención, y asegurar que rutas/IDs concretos no creen cardinalidad.
+
+## `frontend_error_reported` (propuesto)
+
+- **Capturamos `frontend_error_reported` porque necesitamos saber** qué clases de error interrumpen más las tareas y en qué áreas, **lo que nos permite tomar la decisión** de priorizar correcciones frontend por impacto operativo.
+- **Disparador/granularidad:** cada error no controlado o fallo de red relevante, con deduplicación por clase/área durante una ventana corta para evitar tormentas de eventos.
+- **Allowlist `properties`:** `error_class`, `area`, `severity`. No stack trace, mensaje crudo, URL, texto introducido ni datos de formularios.
+- **Entrega:** stream para errores fatales que bloqueen una tarea; batch para conteos y tendencias. Throttle/debounce por sesión, clase y área (una muestra por minuto, con contador agregado de repeticiones).
+- **PII:** mensajes y stack traces pueden contener datos sensibles; se excluyen totalmente del contrato, no se sanitizan para luego transmitirlos.
+- **Brecha:** requiere instrumentación en el cliente y catálogo estable de errores; no se encontró un emisor global al revisar la estructura de la aplicación.
+
+## `backoffice_section_viewed` (propuesto)
+
+- **Capturamos `backoffice_section_viewed` porque necesitamos saber** qué secciones del backoffice se usan y cuáles quedan infrautilizadas, **lo que nos permite tomar la decisión** de simplificar navegación y enfocar mejoras de producto.
+- **Disparador/granularidad:** primera vista de una sección tras entrar en ella; no emitir en cada render ni por recursos/API de la misma pantalla.
+- **Allowlist `properties`:** `section` con enum de secciones. No registrar URL, parámetros, texto de búsqueda, contenido visto ni historial individual detallado.
+- **Entrega:** batch es suficiente para decisiones de adopción; conservar timestamp para cohortes. Debounce: una vista por sección y sesión cada 30 segundos; mantener conteos si hay repeticiones suprimidas solo si una pregunta de negocio lo requiere.
+- **PII:** la navegación puede revelar patrones de actividad de operadores; usar `user_id` seudónimo solo si es necesario y aprobado, y reportar de forma agregada.
+- **Brecha:** el backoffice incluye varias vistas, pero debe añadirse un hook de navegación centralizado y definir retención/acceso para los datos de uso.
+
+## Envelope, allowlists y cobertura de categorías
+
+`docs/telemetry/event-schemas.json` es el registro validable de los 13 contratos (5 obligatorios y 8 propuestos), con cada schema independiente integrado en `oneOf`. Los campos de envelope se mantienen consistentes: `event_id` UUID, `timestamp` ISO 8601, `session_id` y `user_id` seudónimos o `null`, `event_type` en taxonomía entidad_acción, `schemaVersion`, `requestId` y `properties`. Cada schema restringe el objeto raíz y `properties` con `additionalProperties: false`; esto hace del conjunto de claves declaradas una allowlist ejecutable. Las allowlists de `properties` son:
+
+| Tipo | Allowlist `properties` |
+|---|---|
+| `inbound_order_created` (obligatorio, inventario) | `office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`, `order_id`, `supplier_id`, `unit_cost`, `total_cost` |
+| `outbound_order_created` (obligatorio, inventario) | `office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`, `order_id`, `delivery_type` |
+| `stock_threshold_triggered` (obligatorio, inventario) | `office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`, `stock_before`, `minimum_stock`, `triggering_order_id` |
+| `direct_stock_edit_rejected` (obligatorio, inventario) | `office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`, `stock_before`, `rejection_reason` |
+| `kit_cost_variance_detected` (obligatorio, inventario) | `office`, `product_id`, `product_category`, `programme_id`, `quantity`, `currency`, `order_id`, `supplier_id`, `unit_cost`, `historical_unit_cost`, `variance_percent`, `threshold_percent` |
+| `auth_login_attempted` (propuesto, autenticación) | `result`, `reason_code` |
+| `outbound_order_rejected` (propuesto, inventario) | `reason_code`, `asset_id`, `requested_quantity`, `available_stock` |
+| `incident_created` (propuesto, incidencias) | `incident_id`, `category`, `status`, `origin`, `branch` |
+| `inventory_validation_failed` (propuesto, inventario/errores) | `order_type`, `failure_stage`, `reason_code`, `asset_id` (opcional) |
+| `api_session_expired` (propuesto, autenticación) | `route_group`, `auth_outcome` |
+| `api_latency_recorded` (propuesto, rendimiento) | `route_group`, `method`, `status_class`, `duration_ms` |
+| `frontend_error_reported` (propuesto, errores) | `error_class`, `area`, `severity` |
+| `backoffice_section_viewed` (propuesto, navegación) | `section` |
+
+Los eventos de negocio no requieren PII en `properties`; se excluyen nombres, correos, credenciales, destinatarios y textos libres. Los identificadores de usuario/sesión/request pueden ser sensibles aun seudonimizados: se minimizan, se permiten nulos y deben tener acceso y retención restringidos. Los schemas JSON individuales definen para cada propiedad tipo, obligatoriedad, descripción, enums y límites.
+
+El envelope es idéntico en los 13 schemas: `event_id` (string UUID, requerido), `timestamp` (string date-time ISO 8601, requerido), `session_id` (string seudónimo o `null`, requerido), `user_id` (string interno/seudónimo o `null`, requerido), `event_type` (string constante del evento, requerido), `schemaVersion` (string semver, requerido), `requestId` (string correlativo o `null`, requerido) y `properties` (objeto, requerido). No se permiten claves adicionales ni en el envelope ni en `properties`.
+
+En la tabla, las claves de allowlist enumeradas son **requeridas**, salvo las que llevan `(opcional)`; pueden admitir `null` solo donde el schema así lo define. La descripción, tipo preciso, enums, rangos y condiciones cruzadas están en cada schema JSON referenciado. El campo opcional `asset_id` siempre es un identificador opaco no personal.
+
+## Riesgos, exclusiones y decisiones pendientes
+
+- **Acceso y minimización:** no capturar contraseñas, tokens, correo/username, nombres, `assigned_to`, título/descripción de incidencias, payloads, mensajes de error, stack traces, URLs/query completas, IP o user-agent. Se excluyen por riesgo de PII, secretos, cardinalidad o costo; no se intenta conservarlos mediante sanitización parcial.
+- **Validación de inventario:** se incluye un evento propuesto porque responde a una oportunidad operativa concreta, pero capturar valores rechazados podría filtrar entrada libre. Solo códigos cerrados y datos opacos; si no se puede clasificar con seguridad, no emitir.
+- **Edición directa del stock:** el briefing exige observar el rechazo. El código revisado no ofrece esa ruta; el evento queda como requisito objetivo y no debe simularse desde lecturas o ajustes de stock.
+- **Sesiones expiradas y errores frontend:** no se deben emitir por defecto en cada solicitud/render; usar deduplicación, ventanas y contadores para controlar volumen. No habilitar bloqueo automático por métricas sin proceso de revisión.
+- **Abandono de flujo:** se exploró como oportunidad de navegación, pero se descarta por ahora porque no hay definición fiable de inicio/fin de flujo ni señal explícita de abandono. `backoffice_section_viewed` responde a adopción sin inferir intención.
+- **Captura de payloads/telemetría detallada de usuario:** descartada por sensibilidad, costo y necesidad no demostrada. No incluir el idioma de interfaz como proxy de oficina; son dimensiones independientes.
+- **Batch/stream:** stream se justifica solo donde un pico o bloqueo requiere reacción rápida (umbral de stock, fallos de login, error fatal); analítica de costos, consumo, incidencias, adopción y tendencias se agrega en batch. Un contrato que define stream no implica infraestructura desplegada.
+
+Antes de producción quedan pendientes la instrumentación de envelope/correlación, mapeo canónico de productos/programas/categorías, umbrales de alertas, retención y controles de acceso, política de muestreo y aprobación de identificadores seudónimos. El throttle debe conservar conteos de supresión cuando sean necesarios para que el muestreo no sesgue las decisiones.

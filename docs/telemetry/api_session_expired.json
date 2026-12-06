@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/api_session_expired.json",
+  "title": "api_session_expired telemetry event",
+  "description": "A protected API request rejected because its authentication session/token is expired or no longer valid; excludes tokens and credentials.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp",
+    "session_id",
+    "user_id",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Required envelope field event_id."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Required envelope field timestamp."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field session_id."
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field user_id."
+    },
+    "event_type": {
+      "const": "api_session_expired"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Required envelope field schemaVersion."
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field requestId."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route_group",
+        "auth_outcome"
+      ],
+      "properties": {
+        "route_group": {
+          "type": "string",
+          "enum": [
+            "inventory",
+            "incidents",
+            "suppliers",
+            "profiles",
+            "users",
+            "other"
+          ],
+          "description": "Route family only; no query string or raw URL."
+        },
+        "auth_outcome": {
+          "type": "string",
+          "enum": [
+            "token_expired",
+            "token_invalid",
+            "credentials_missing"
+          ],
+          "description": "Allowlisted auth_outcome value; details and enum constraints are defined by its schema."
+        }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
+    }
+  },
+  "examples": [
+    {
+      "event_id": "3a65ee02-d87c-4fee-9d16-dfe723e11007",
+      "timestamp": "2026-12-06T11:19:00Z",
+      "session_id": null,
+      "user_id": null,
+      "event_type": "api_session_expired",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-session-091",
+      "properties": {
+        "route_group": "inventory",
+        "auth_outcome": "token_expired"
+      }
+    }
+  ]
+}

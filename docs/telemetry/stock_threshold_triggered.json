@@ -6,17 +6,17 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "eventId",
+    "event_id",
     "timestamp",
-    "sessionId",
-    "userId",
+    "session_id",
+    "user_id",
     "event_type",
     "schemaVersion",
     "requestId",
     "properties"
   ],
   "properties": {
-    "eventId": {
+    "event_id": {
       "type": "string",
       "format": "uuid",
       "description": "Unique identifier for this event; reuse it on delivery retries."
@@ -26,13 +26,19 @@
       "format": "date-time",
       "description": "ISO 8601 timestamp with timezone, recorded when the confirmed stock movement crosses the threshold."
     },
-    "sessionId": {
-      "type": ["string", "null"],
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Pseudonymous session identifier, or null when unavailable (for example, a background process)."
     },
-    "userId": {
-      "type": ["string", "null"],
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Internal user identifier, or null for a system-initiated operation. Never a person's name."
     },
@@ -45,7 +51,10 @@
       "description": "Semantic schema version."
     },
     "requestId": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Correlation identifier linking the request and backend logs; null when no request context exists."
     },
@@ -66,7 +75,11 @@
       "properties": {
         "office": {
           "type": "string",
-          "enum": ["valencia", "miami"]
+          "enum": [
+            "valencia",
+            "miami"
+          ],
+          "description": "Allowlisted office value; details and enum constraints are defined by its schema."
         },
         "product_id": {
           "type": "string",
@@ -75,7 +88,12 @@
         },
         "product_category": {
           "type": "string",
-          "enum": ["training_kit", "certification", "onboarding_equipment"]
+          "enum": [
+            "training_kit",
+            "certification",
+            "onboarding_equipment"
+          ],
+          "description": "Allowlisted product_category value; details and enum constraints are defined by its schema."
         },
         "programme_id": {
           "type": "string",
@@ -89,7 +107,11 @@
         },
         "currency": {
           "type": "string",
-          "enum": ["EUR", "USD"]
+          "enum": [
+            "EUR",
+            "USD"
+          ],
+          "description": "Allowlisted currency value; details and enum constraints are defined by its schema."
         },
         "stock_before": {
           "type": "integer",
@@ -106,7 +128,8 @@
           "minLength": 1,
           "description": "Identifier of the confirmed outbound order that caused the downward crossing."
         }
-      }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
     }
   },
   "allOf": [
@@ -114,14 +137,18 @@
       "if": {
         "properties": {
           "properties": {
-            "office": { "const": "valencia" }
+            "office": {
+              "const": "valencia"
+            }
           }
         }
       },
       "then": {
         "properties": {
           "properties": {
-            "currency": { "const": "EUR" }
+            "currency": {
+              "const": "EUR"
+            }
           }
         }
       }
@@ -130,14 +157,18 @@
       "if": {
         "properties": {
           "properties": {
-            "office": { "const": "miami" }
+            "office": {
+              "const": "miami"
+            }
           }
         }
       },
       "then": {
         "properties": {
           "properties": {
-            "currency": { "const": "USD" }
+            "currency": {
+              "const": "USD"
+            }
           }
         }
       }
@@ -145,10 +176,10 @@
   ],
   "examples": [
     {
-      "eventId": "d4be39cc-70ef-4df1-a070-4a312905107a",
+      "event_id": "d4be39cc-70ef-4df1-a070-4a312905107a",
       "timestamp": "2026-12-06T12:03:45Z",
-      "sessionId": "sess-demo-022",
-      "userId": "user-demo-042",
+      "session_id": "sess-demo-022",
+      "user_id": "user-demo-042",
       "event_type": "stock_threshold_triggered",
       "schemaVersion": "1.0.0",
       "requestId": "req-demo-bf52",

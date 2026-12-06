@@ -37,7 +37,7 @@
 
 # ✅ Qué Vamos a Evaluar
 
-- Todas las métricas obligatorias de empresa `BRIEFING.md` están presentes y correctamente identificadas en el plan.
+- Todas las métricas obligatorias de empresa `telemetria-BRIEFING.md` están presentes y correctamente identificadas en el plan.
 - El plan cubre tanto oportunidades técnicas (errores, rendimiento, autenticación, navegación) como de negocio; el enfoque es amplio y no está limitado a un número mínimo cumplido por trámite.
 - Cada evento tiene una hipótesis y una decisión de negocio u operativa que lo justifica; no hay eventos "por si acaso".
 - El Event Envelope es consistente en todos los eventos y contiene al menos: `event_id`, `timestamp` (ISO8601), `session_id`, `user_id`, `event_type` en formato entidad_accion, `schemaVersion`, `requestId` y `properties`.

@@ -6,17 +6,17 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "eventId",
+    "event_id",
     "timestamp",
-    "sessionId",
-    "userId",
+    "session_id",
+    "user_id",
     "event_type",
     "schemaVersion",
     "requestId",
     "properties"
   ],
   "properties": {
-    "eventId": {
+    "event_id": {
       "type": "string",
       "format": "uuid",
       "description": "Unique identifier for this event; reuse it on delivery retries."
@@ -26,13 +26,19 @@
       "format": "date-time",
       "description": "ISO 8601 timestamp with timezone, recorded when the order line is successfully persisted."
     },
-    "sessionId": {
-      "type": ["string", "null"],
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Pseudonymous session identifier, or null when unavailable (for example, a background process)."
     },
-    "userId": {
-      "type": ["string", "null"],
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Internal user identifier, or null for a system-initiated operation. Never a person's name."
     },
@@ -45,7 +51,10 @@
       "description": "Semantic schema version."
     },
     "requestId": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "description": "Correlation identifier linking the request and backend logs; null when no request context exists."
     },
@@ -67,7 +76,11 @@
       "properties": {
         "office": {
           "type": "string",
-          "enum": ["valencia", "miami"]
+          "enum": [
+            "valencia",
+            "miami"
+          ],
+          "description": "Allowlisted office value; details and enum constraints are defined by its schema."
         },
         "product_id": {
           "type": "string",
@@ -76,7 +89,12 @@
         },
         "product_category": {
           "type": "string",
-          "enum": ["training_kit", "certification", "onboarding_equipment"]
+          "enum": [
+            "training_kit",
+            "certification",
+            "onboarding_equipment"
+          ],
+          "description": "Allowlisted product_category value; details and enum constraints are defined by its schema."
         },
         "programme_id": {
           "type": "string",
@@ -85,11 +103,16 @@
         },
         "quantity": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "Allowlisted quantity value; details and enum constraints are defined by its schema."
         },
         "currency": {
           "type": "string",
-          "enum": ["EUR", "USD"]
+          "enum": [
+            "EUR",
+            "USD"
+          ],
+          "description": "Allowlisted currency value; details and enum constraints are defined by its schema."
         },
         "order_id": {
           "type": "string",
@@ -111,7 +134,8 @@
           "minimum": 0,
           "description": "Total cost for this order line, in the office's local currency; no currency conversion."
         }
-      }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
     }
   },
   "allOf": [
@@ -119,14 +143,18 @@
       "if": {
         "properties": {
           "properties": {
-            "office": { "const": "valencia" }
+            "office": {
+              "const": "valencia"
+            }
           }
         }
       },
       "then": {
         "properties": {
           "properties": {
-            "currency": { "const": "EUR" }
+            "currency": {
+              "const": "EUR"
+            }
           }
         }
       }
@@ -135,14 +163,18 @@
       "if": {
         "properties": {
           "properties": {
-            "office": { "const": "miami" }
+            "office": {
+              "const": "miami"
+            }
           }
         }
       },
       "then": {
         "properties": {
           "properties": {
-            "currency": { "const": "USD" }
+            "currency": {
+              "const": "USD"
+            }
           }
         }
       }
@@ -150,10 +182,10 @@
   ],
   "examples": [
     {
-      "eventId": "a08d0d9f-90ee-4f7b-8d9a-0642d1f1284e",
+      "event_id": "a08d0d9f-90ee-4f7b-8d9a-0642d1f1284e",
       "timestamp": "2026-12-06T10:15:30Z",
-      "sessionId": "sess-demo-001",
-      "userId": "user-demo-042",
+      "session_id": "sess-demo-001",
+      "user_id": "user-demo-042",
       "event_type": "inbound_order_created",
       "schemaVersion": "1.0.0",
       "requestId": "req-demo-7c12",
