@@ -26,6 +26,7 @@ from services.api.settings import load_settings
 from services.api.supplier_seed import SUPPLIERS_SEED
 from services.api.supplier_store import SupplierStore
 from services.api.suppliers import router as suppliers_router
+from services.api.telemetry_routes import router as telemetry_router
 from services.api.user_service import UserService
 from services.api.users import router as users_router
 
@@ -200,6 +201,7 @@ def create_app(
     app.include_router(users_router)
     app.include_router(profiles_router)
     app.include_router(inventory_router)
+    app.include_router(telemetry_router)
     backoffice_dir = ROOT / "uis" / "backoffice"
     uis_dir = ROOT / "uis"
     if backoffice_dir.is_dir():
