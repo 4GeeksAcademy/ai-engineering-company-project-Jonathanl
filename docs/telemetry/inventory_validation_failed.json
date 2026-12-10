@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/inventory_validation_failed.json",
+  "title": "inventory_validation_failed telemetry event",
+  "description": "A controlled validation failure in an inbound or outbound inventory request; never includes raw request values or validation messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp",
+    "session_id",
+    "user_id",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Required envelope field event_id."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Required envelope field timestamp."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field session_id."
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field user_id."
+    },
+    "event_type": {
+      "const": "inventory_validation_failed"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Required envelope field schemaVersion."
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field requestId."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order_type",
+        "failure_stage",
+        "reason_code"
+      ],
+      "properties": {
+        "order_type": {
+          "type": "string",
+          "enum": [
+            "inbound",
+            "outbound"
+          ],
+          "description": "Allowlisted order_type value; details and enum constraints are defined by its schema."
+        },
+        "failure_stage": {
+          "type": "string",
+          "enum": [
+            "request_validation",
+            "business_rule",
+            "resource_lookup"
+          ],
+          "description": "Allowlisted failure_stage value; details and enum constraints are defined by its schema."
+        },
+        "reason_code": {
+          "type": "string",
+          "enum": [
+            "quantity_invalid",
+            "exit_type_invalid",
+            "assignment_mismatch",
+            "asset_not_found",
+            "office_invalid",
+            "other"
+          ],
+          "description": "Allowlisted reason_code value; details and enum constraints are defined by its schema."
+        },
+        "asset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Opaque asset ID only if resolved and non-personal."
+        }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
+    }
+  },
+  "examples": [
+    {
+      "event_id": "564c850d-310a-4e2d-8c73-cb87afc46f4b",
+      "timestamp": "2026-12-06T11:08:00Z",
+      "session_id": "sess-demo-inventory-014",
+      "user_id": "user-demo-042",
+      "event_type": "inventory_validation_failed",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-inventory-051",
+      "properties": {
+        "order_type": "outbound",
+        "failure_stage": "business_rule",
+        "reason_code": "assignment_mismatch",
+        "asset_id": "asset-demo-104"
+      }
+    }
+  ]
+}

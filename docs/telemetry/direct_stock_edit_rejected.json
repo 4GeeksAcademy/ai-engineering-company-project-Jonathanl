@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/direct_stock_edit_rejected.json",
+  "title": "direct_stock_edit_rejected telemetry event",
+  "description": "Contract for an authenticated attempt to change inventory stock outside an inbound or outbound order, rejected by the traceability rule. The example uses fictitious identifiers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp",
+    "session_id",
+    "user_id",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this event; reuse it on delivery retries."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone, recorded when the direct edit is rejected."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Pseudonymous session identifier, or null when unavailable."
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Internal/pseudonymous identifier of the authenticated actor, or null if unavailable. Never a person's name."
+    },
+    "event_type": {
+      "const": "direct_stock_edit_rejected"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic schema version."
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Correlation identifier linking the request and backend logs; null when unavailable."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "office",
+        "product_id",
+        "product_category",
+        "programme_id",
+        "quantity",
+        "currency",
+        "stock_before",
+        "rejection_reason"
+      ],
+      "properties": {
+        "office": {
+          "type": "string",
+          "enum": [
+            "valencia",
+            "miami"
+          ],
+          "description": "Allowlisted office value; details and enum constraints are defined by its schema."
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable product identifier; must not contain a person's name."
+        },
+        "product_category": {
+          "type": "string",
+          "enum": [
+            "training_kit",
+            "certification",
+            "onboarding_equipment"
+          ],
+          "description": "Allowlisted product_category value; details and enum constraints are defined by its schema."
+        },
+        "programme_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable programme or area identifier."
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Requested stock target that was rejected; this is not a committed stock value."
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "EUR",
+            "USD"
+          ],
+          "description": "Required inventory dimension; currency is not used to value this rejected attempt."
+        },
+        "stock_before": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Known stock before the rejected request; the stock remains unchanged."
+        },
+        "rejection_reason": {
+          "const": "direct_edit_not_allowed",
+          "description": "Fixed, non-PII reason code for rejection under the inventory traceability rule."
+        }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": {
+              "const": "valencia"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": {
+              "const": "EUR"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": {
+              "const": "miami"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": {
+              "const": "USD"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "event_id": "8c7a29c2-b311-4311-a4ad-8ca429f16dad",
+      "timestamp": "2026-12-06T13:18:22Z",
+      "session_id": "sess-demo-029",
+      "user_id": "user-demo-061",
+      "event_type": "direct_stock_edit_rejected",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-cc18",
+      "properties": {
+        "office": "valencia",
+        "product_id": "prod-demo-onboarding-equipment-003",
+        "product_category": "onboarding_equipment",
+        "programme_id": "prog-demo-support-onboarding",
+        "quantity": 40,
+        "currency": "EUR",
+        "stock_before": 12,
+        "rejection_reason": "direct_edit_not_allowed"
+      }
+    }
+  ]
+}

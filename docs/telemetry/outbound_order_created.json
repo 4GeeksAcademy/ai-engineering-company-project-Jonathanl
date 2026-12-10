@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/outbound_order_created.json",
+  "title": "outbound_order_created telemetry event",
+  "description": "Contract for a successfully persisted inventory outbound order line. The example uses fictitious identifiers and contains no recipient data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp",
+    "session_id",
+    "user_id",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this event; reuse it on delivery retries."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone, recorded when the outbound order line is successfully persisted."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Pseudonymous session identifier, or null when unavailable (for example, a background process)."
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Internal user identifier, or null for a system-initiated operation. Never a person's name."
+    },
+    "event_type": {
+      "const": "outbound_order_created"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic schema version."
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Correlation identifier linking the request and backend logs; null when no request context exists."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "office",
+        "product_id",
+        "product_category",
+        "programme_id",
+        "quantity",
+        "currency",
+        "order_id",
+        "delivery_type"
+      ],
+      "properties": {
+        "office": {
+          "type": "string",
+          "enum": [
+            "valencia",
+            "miami"
+          ],
+          "description": "Allowlisted office value; details and enum constraints are defined by its schema."
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable product identifier; must not contain a person's name."
+        },
+        "product_category": {
+          "type": "string",
+          "enum": [
+            "training_kit",
+            "certification",
+            "onboarding_equipment"
+          ],
+          "description": "Allowlisted product_category value; details and enum constraints are defined by its schema."
+        },
+        "programme_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable programme or area identifier."
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Allowlisted quantity value; details and enum constraints are defined by its schema."
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "EUR",
+            "USD"
+          ],
+          "description": "Allowlisted currency value; details and enum constraints are defined by its schema."
+        },
+        "order_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the persisted outbound order; shared across events for lines in that order."
+        },
+        "delivery_type": {
+          "type": "string",
+          "enum": [
+            "allocation",
+            "consumption"
+          ],
+          "description": "Non-personal classification of the outbound movement."
+        }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": {
+              "const": "valencia"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": {
+              "const": "EUR"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "properties": {
+            "office": {
+              "const": "miami"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "currency": {
+              "const": "USD"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "event_id": "ce135d56-6285-473a-9cd4-9db39fb0d257",
+      "timestamp": "2026-12-06T11:42:00Z",
+      "session_id": "sess-demo-014",
+      "user_id": "user-demo-042",
+      "event_type": "outbound_order_created",
+      "schemaVersion": "1.0.0",
+      "requestId": "req-demo-8b31",
+      "properties": {
+        "office": "miami",
+        "product_id": "prod-demo-certification-004",
+        "product_category": "certification",
+        "programme_id": "prog-demo-liderazgo-basico",
+        "quantity": 8,
+        "currency": "USD",
+        "order_id": "outbound-demo-2007",
+        "delivery_type": "allocation"
+      }
+    }
+  ]
+}

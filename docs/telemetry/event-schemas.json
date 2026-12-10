@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/event-schemas.json",
+  "title": "Nexova telemetry event contracts",
+  "description": "Registry of the five mandatory business telemetry schemas and eight proposed schemas; each referenced schema defines its own envelope and properties allowlist.",
+  "oneOf": [
+    {"$ref": "./inbound_order_created.json"},
+    {"$ref": "./outbound_order_created.json"},
+    {"$ref": "./stock_threshold_triggered.json"},
+    {"$ref": "./direct_stock_edit_rejected.json"},
+    {"$ref": "./kit_cost_variance_detected.json"},
+    {"$ref": "./auth_login_attempted.json"},
+    {"$ref": "./outbound_order_rejected.json"},
+    {"$ref": "./incident_created.json"},
+    {"$ref": "./inventory_validation_failed.json"},
+    {"$ref": "./api_session_expired.json"},
+    {"$ref": "./api_latency_recorded.json"},
+    {"$ref": "./frontend_error_reported.json"},
+    {"$ref": "./backoffice_section_viewed.json"}
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexova.example/schemas/api_latency_recorded.json",
+  "title": "api_latency_recorded telemetry event",
+  "description": "Aggregated API latency measurement for a bounded route group; no request payload or user data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp",
+    "session_id",
+    "user_id",
+    "event_type",
+    "schemaVersion",
+    "requestId",
+    "properties"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Required envelope field event_id."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Required envelope field timestamp."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field session_id."
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field user_id."
+    },
+    "event_type": {
+      "const": "api_latency_recorded"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Required envelope field schemaVersion."
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Required envelope field requestId."
+    },
+    "properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route_group",
+        "method",
+        "status_class",
+        "duration_ms"
+      ],
+      "properties": {
+        "route_group": {
+          "type": "string",
+          "enum": [
+            "auth",
+            "inventory",
+            "incidents",
+            "suppliers",
+            "profiles",
+            "users",
+            "other"
+          ],
+          "description": "Allowlisted route_group value; details and enum constraints are defined by its schema."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OTHER"
+          ],
+          "description": "Allowlisted method value; details and enum constraints are defined by its schema."
+        },
+        "status_class": {
+          "type": "string",
+          "enum": [
+            "2xx",
+            "3xx",
+            "4xx",
+            "5xx"
+          ],
+          "description": "Allowlisted status_class value; details and enum constraints are defined by its schema."
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Elapsed server-side request duration in milliseconds."
+        }
+      },
+      "description": "Allowlisted event-specific payload; additional properties are forbidden."
+    }
+  },
+  "examples": [
+    {
+      "event_id": "f1aefb23-ad19-4c3d-9a59-b08d669864cb",
+      "timestamp": "2026-12-06T11:24:00Z",
+      "session_id": null,
+      "user_id": null,
+      "event_type": "api_latency_recorded",
+      "schemaVersion": "1.0.0",
+      "requestId": null,
+      "properties": {
+        "route_group": "inventory",
+        "method": "POST",
+        "status_class": "2xx",
+        "duration_ms": 84.6
+      }
+    }
+  ]
+}
