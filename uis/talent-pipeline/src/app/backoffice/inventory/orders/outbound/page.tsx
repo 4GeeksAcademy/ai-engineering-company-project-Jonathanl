@@ -101,7 +101,7 @@ export default function InventoryOutboundPage() {
         assigned_to: exitType === "allocation" ? assignedTo.trim() : null,
         office,
       });
-      setSuccess(`Salida registrada correctamente: ${created.quantity} unidades de ${created.asset.name}.`);
+      setSuccess(`Salida registrada correctamente: ${created.quantity} unidades de ${created.asset_name}.`);
       setSelectedAssetId("");
       setCurrentStock(null);
       setQuantity("");

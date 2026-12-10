@@ -57,6 +57,13 @@ class UserPublic(BaseModel):
     created_at: datetime
 
 
+class UserRegistrationResponse(BaseModel):
+    id: UUID
+    is_active: bool
+    role: UserRole
+    created_at: datetime
+
+
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -79,3 +86,13 @@ class Profile(BaseModel):
     name: str | None = None
     phone: str | None = None
     address: str | None = None
+
+
+class ProfileData(BaseModel):
+    name: str | None = None
+    phone: str | None = None
+    address: str | None = None
+
+
+class AuthenticatedProfile(ProfileData):
+    pass

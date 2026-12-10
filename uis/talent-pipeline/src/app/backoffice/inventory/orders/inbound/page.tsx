@@ -64,7 +64,7 @@ export default function InventoryInboundPage() {
         supplier: supplier.trim(),
         office,
       });
-      setSuccess(`Entrada registrada correctamente: ${created.quantity} unidades de ${created.asset.name}.`);
+      setSuccess(`Entrada registrada correctamente: ${created.quantity} unidades de ${created.asset_name}.`);
       setAssetId("");
       setQuantity("");
       setSupplier("");

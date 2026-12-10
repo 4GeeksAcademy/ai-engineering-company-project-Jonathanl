@@ -24,12 +24,13 @@ export type AssetEntryCreate = {
   office: NexovaOffice;
 };
 
-export type AssetEntry = AssetEntryCreate & {
+export type AssetMovementConfirmation = {
   id: number;
-  created_at: string;
-  user_uuid: string;
-  asset: Asset;
+  quantity: number;
+  asset_name: string;
 };
+
+export type AssetEntry = AssetMovementConfirmation;
 
 export type AssetExitCreate = {
   asset_id: number;
@@ -39,22 +40,15 @@ export type AssetExitCreate = {
   office: NexovaOffice;
 };
 
-export type AssetExit = AssetExitCreate & {
-  id: number;
-  created_at: string;
-  user_uuid: string;
-  asset: Asset;
-};
+export type AssetExit = AssetMovementConfirmation;
 
 export type InventoryEntryOrder = {
   id: number;
   type: "entry";
-  asset_id: number;
   quantity: number;
   office: NexovaOffice;
   created_at: string;
-  user_uuid: string;
-  asset: Asset;
+  asset: Pick<Asset, "name" | "sku">;
   supplier: string;
   exit_type?: never;
   assigned_to?: never;
@@ -63,12 +57,10 @@ export type InventoryEntryOrder = {
 export type InventoryExitOrder = {
   id: number;
   type: "exit";
-  asset_id: number;
   quantity: number;
   office: NexovaOffice;
   created_at: string;
-  user_uuid: string;
-  asset: Asset;
+  asset: Pick<Asset, "name" | "sku">;
   exit_type: ExitType;
   assigned_to: string | null;
   supplier?: never;

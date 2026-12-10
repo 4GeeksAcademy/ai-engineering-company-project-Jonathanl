@@ -12,6 +12,7 @@ services:
       - "8000:8000"
     volumes:
       - ./services:/app/services
+      - ./uis:/app/uis
       - ./scripts:/app/scripts
       - ./packages:/app/packages
       - ./data:/app/data

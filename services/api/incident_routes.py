@@ -10,9 +10,13 @@ from services.api.incident_models import (
     Incident,
     IncidentBranch,
     IncidentCategory,
+    IncidentCreateResponse,
     IncidentCreate,
+    IncidentListItem,
     IncidentOrigin,
     IncidentStatus,
+    IncidentStatusResponse,
+    IncidentSummary,
 )
 from services.api.incident_store import IncidentStore
 from services.api.security import get_current_user
@@ -93,7 +97,12 @@ async def _read_json(request: Request) -> dict | JSONResponse:
     return payload
 
 
-@router.post("", response_model=Incident, status_code=201)
+@router.post(
+    "",
+    response_model=IncidentCreateResponse,
+    status_code=201,
+    openapi_extra={"requestBody": {"content": {"application/json": {"schema": IncidentCreate.model_json_schema()}}}},
+)
 async def create_incident(request: Request, store: IncidentStore = Depends(get_incident_store)):
     payload = await _read_json(request)
     if isinstance(payload, JSONResponse):
@@ -105,7 +114,7 @@ async def create_incident(request: Request, store: IncidentStore = Depends(get_i
     return store.create(incident_data)
 
 
-@router.get("", response_model=list[Incident])
+@router.get("", response_model=list[IncidentListItem])
 def list_incidents(
     status: str | None = None,
     origin: str | None = None,
@@ -133,7 +142,7 @@ def list_incidents(
     return incidents
 
 
-@router.get("/summary")
+@router.get("/summary", response_model=IncidentSummary)
 def incident_summary(store: IncidentStore = Depends(get_incident_store)):
     incidents = store.list()
     return {
@@ -163,7 +172,11 @@ def get_incident(incident_id: str, store: IncidentStore = Depends(get_incident_s
     return incident
 
 
-@router.patch("/{incident_id}/status", response_model=Incident)
+@router.patch(
+    "/{incident_id}/status",
+    response_model=IncidentStatusResponse,
+    openapi_extra={"requestBody": {"content": {"application/json": {"schema": IncidentStatusPayload.model_json_schema()}}}},
+)
 async def update_incident_status(
     incident_id: str,
     request: Request,

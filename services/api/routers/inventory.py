@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlmodel import select, func
 
 from services.api.database import get_db_session
+from services.api.cache import TTLCache
 from services.api.models import Asset, AssetEntry, AssetExit
 from services.api.schemas_inventory import (
     AssetRequest, AssetResponse,
@@ -20,6 +21,24 @@ from services.api.user_models import User
 
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
+
+# Responses are scoped to the authenticated principal; keep TTL short because
+# inventory stock and movement history can change during normal operations.
+_PRODUCTS_TTL_SECONDS = 30
+_ORDERS_TTL_SECONDS = 15
+_products_cache: TTLCache[list[dict]] = TTLCache(_PRODUCTS_TTL_SECONDS)
+_orders_cache: TTLCache[list[dict]] = TTLCache(_ORDERS_TTL_SECONDS)
+
+
+def invalidate_inventory_cache() -> None:
+    """Clear inventory read models after any successful inventory write."""
+    _products_cache.invalidate()
+    _orders_cache.invalidate()
+
+
+def _cache_key(session: Session, user_id: UUID, resource: str = "all") -> str:
+    # Engine identity also separates isolated app/test databases in one process.
+    return f"{id(session.get_bind())}:{user_id}:{resource}"
 
 
 # ============================================================================
@@ -64,8 +83,14 @@ def list_assets(
     current_user: User = Depends(get_current_user),
 ):
     """Lista todos los activos con stock actual calculado."""
+    cache_key = _cache_key(session, current_user.id, "products")
+    cached = _products_cache.get(cache_key)
+    if cached is not None:
+        return cached
     assets = session.exec(select(Asset)).all()
-    return [asset_to_response(session, asset) for asset in assets]
+    response = [asset_to_response(session, asset) for asset in assets]
+    _products_cache.set(cache_key, response)
+    return response
 
 
 # ============================================================================
@@ -91,6 +116,7 @@ def create_asset(
     session.add(asset)
     session.commit()
     session.refresh(asset)
+    invalidate_inventory_cache()
     
     return asset_to_response(session, asset)
 
@@ -137,21 +163,19 @@ def create_asset_entry(
     
     # Crear la entrada
     entry = AssetEntry(
-        **entry_request.dict(),
+        **entry_request.model_dump(),
         user_uuid=str(current_user.id),
         created_at=datetime.now(timezone.utc),
     )
     session.add(entry)
     session.commit()
     session.refresh(entry)
+    invalidate_inventory_cache()
     
     # Cargar la relación del activo
     session.refresh(entry, ["asset"])
     
-    return AssetEntryResponse(
-        **entry.dict(),
-        asset=asset_to_response(session, asset),
-    )
+    return AssetEntryResponse(id=entry.id, quantity=entry.quantity, asset_name=asset.name)
 
 
 # ============================================================================
@@ -165,18 +189,6 @@ def create_asset_exit(
     current_user: User = Depends(get_current_user),
 ):
     """Registra una salida de activos (asignación/consumo)."""
-    # Validar coherencia de assigned_to con exit_type
-    if exit_request.exit_type == "allocation" and not exit_request.assigned_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="assigned_to es obligatorio cuando exit_type es 'allocation'."
-        )
-    if exit_request.exit_type == "consumption" and exit_request.assigned_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="assigned_to debe ser NULL cuando exit_type es 'consumption'."
-        )
-    
     # Verificar que el activo existe
     asset = session.exec(select(Asset).where(Asset.id == exit_request.asset_id)).first()
     if not asset:
@@ -195,33 +207,35 @@ def create_asset_exit(
     
     # Crear la salida
     exit_record = AssetExit(
-        **exit_request.dict(),
+        **exit_request.model_dump(),
         user_uuid=str(current_user.id),
         created_at=datetime.now(timezone.utc),
     )
     session.add(exit_record)
     session.commit()
     session.refresh(exit_record)
+    invalidate_inventory_cache()
     
     # Cargar la relación del activo
     session.refresh(exit_record, ["asset"])
     
-    return AssetExitResponse(
-        **exit_record.dict(),
-        asset=asset_to_response(session, asset),
-    )
+    return AssetExitResponse(id=exit_record.id, quantity=exit_record.quantity, asset_name=asset.name)
 
 
 # ============================================================================
 # GET /inventory/orders
 # ============================================================================
 
-@router.get("/orders")
+@router.get("/orders", response_model=list[OrderResponse])
 def list_orders(
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
 ):
     """Lista todas las órdenes (entradas y salidas)."""
+    cache_key = _cache_key(session, current_user.id, "orders")
+    cached = _orders_cache.get(cache_key)
+    if cached is not None:
+        return cached
     # Obtener todas las entradas
     entries = session.exec(select(AssetEntry)).all()
     entries_response = []
@@ -230,12 +244,10 @@ def list_orders(
         entries_response.append({
             "id": entry.id,
             "type": "entry",
-            "asset_id": entry.asset_id,
             "quantity": entry.quantity,
             "office": entry.office,
             "created_at": entry.created_at,
-            "user_uuid": entry.user_uuid,
-            "asset": asset_to_response(session, asset),
+            "asset": {"name": asset.name, "sku": asset.sku},
             "supplier": entry.supplier,
         })
     
@@ -247,12 +259,10 @@ def list_orders(
         exits_response.append({
             "id": exit_record.id,
             "type": "exit",
-            "asset_id": exit_record.asset_id,
             "quantity": exit_record.quantity,
             "office": exit_record.office,
             "created_at": exit_record.created_at,
-            "user_uuid": exit_record.user_uuid,
-            "asset": asset_to_response(session, asset),
+            "asset": {"name": asset.name, "sku": asset.sku},
             "exit_type": exit_record.exit_type,
             "assigned_to": exit_record.assigned_to,
         })
@@ -261,4 +271,5 @@ def list_orders(
     all_orders = entries_response + exits_response
     all_orders.sort(key=lambda x: x["created_at"], reverse=True)
     
+    _orders_cache.set(cache_key, all_orders)
     return all_orders

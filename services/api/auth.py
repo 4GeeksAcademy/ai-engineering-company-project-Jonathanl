@@ -7,10 +7,10 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from services.api.security import create_access_token, get_current_user, get_user_service, hash_password, verify_password
-from services.api.user_models import Profile, User, UserRole
+from services.api.user_models import AuthenticatedProfile, User, UserRole
 from services.api.user_service import UserService
 
 
@@ -22,19 +22,26 @@ class AccessToken(BaseModel):
 class AuthenticatedUser(BaseModel):
     email: EmailStr
     role: UserRole
-    profile: Profile
+    profile: AuthenticatedProfile
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: EmailStr
 
 
 class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     token: str
     new_password: str = Field(min_length=8, max_length=128)
 
 
 class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
 
@@ -73,7 +80,19 @@ def current_user_details(
     profile = users.get_profile(current_user.id)
     if profile is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Perfil no encontrado.")
-    return AuthenticatedUser(email=current_user.email, role=current_user.role, profile=profile)
+    # ``Profile`` contains internal IDs that are intentionally absent from the
+    # authenticated response. Build the public projection explicitly rather
+    # than relying on Pydantic to coerce one model into another.
+    authenticated_profile = AuthenticatedProfile(
+        name=profile.name,
+        phone=profile.phone,
+        address=profile.address,
+    )
+    return AuthenticatedUser(
+        email=current_user.email,
+        role=current_user.role,
+        profile=authenticated_profile,
+    )
 
 
 async def send_password_reset_email(api_key: str, sender: str, recipient: str, reset_url: str) -> None:
@@ -96,7 +115,7 @@ async def send_password_reset_email(api_key: str, sender: str, recipient: str, r
         response.raise_for_status()
 
 
-@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+@router.post("/forgot-password", response_model=MessageResponse, status_code=status.HTTP_200_OK)
 async def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
@@ -132,7 +151,7 @@ async def forgot_password(
     return {"message": "Si esa dirección está registrada, recibirás un enlace en breve."}
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", response_model=MessageResponse)
 def reset_password(payload: ResetPasswordRequest, request: Request, users: UserService = Depends(get_user_service)):
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     now = datetime.now(timezone.utc).isoformat()
@@ -141,7 +160,7 @@ def reset_password(payload: ResetPasswordRequest, request: Request, users: UserS
     return {"message": "La contraseña se ha actualizado correctamente."}
 
 
-@router.post("/change-password")
+@router.post("/change-password", response_model=MessageResponse)
 def change_password(
     payload: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),

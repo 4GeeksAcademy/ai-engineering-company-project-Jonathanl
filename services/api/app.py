@@ -6,10 +6,12 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -18,6 +20,7 @@ from services.api.auth import router as auth_router
 from services.api.incidents import CATEGORIES, STATUSES, analyze_stream, render_csv
 from services.api.incident_store import IncidentStore
 from services.api.incident_routes import router as incident_router
+from services.api.incident_models import IncidentCategory, IncidentStatus
 from services.api.profiles import router as profiles_router
 from services.api.routers.inventory import router as inventory_router
 from services.api.security import get_current_user
@@ -33,6 +36,23 @@ from services.api.users import router as users_router
 ROOT = Path(__file__).resolve().parents[2]
 MAX_REQUEST_SIZE = 5 * 1024 * 1024
 logger = logging.getLogger(__name__)
+
+
+class IncidentSatisfactionResponse(BaseModel):
+    closed: int = Field(ge=0)
+    scored: int = Field(ge=0)
+    average: float | None
+    distribution: dict[str, int]
+
+
+class IncidentAnalysisResponse(BaseModel):
+    total: int = Field(ge=0)
+    valid: int = Field(ge=0)
+    invalid: int = Field(ge=0)
+    invalid_reasons: dict[str, int]
+    categories: dict[str, int]
+    statuses: dict[str, int]
+    satisfaction: IncidentSatisfactionResponse
 
 
 def create_app(
@@ -84,6 +104,24 @@ def create_app(
     lock = Lock()
 
     @app.middleware("http")
+    async def log_http_timing(request: Request, call_next):
+        started_at = perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            duration_ms = (perf_counter() - started_at) * 1000
+            logger.info(
+                "HTTP method=%s path=%s status=%d duration_ms=%.2f",
+                request.method,
+                request.url.path,
+                status_code,
+                duration_ms,
+            )
+
+    @app.middleware("http")
     async def apply_response_headers(request: Request, call_next):
         if request.headers.get("content-length", "").isdigit() and int(request.headers["content-length"]) > MAX_REQUEST_SIZE:
             response = JSONResponse({"error": "El archivo supera el limite de 5 MB."}, status_code=413)
@@ -128,7 +166,33 @@ def create_app(
             status_code=500,
         )
 
-    @app.post("/api/incidents/analyze", dependencies=[Depends(get_current_user)])
+    @app.post(
+        "/api/incidents/analyze",
+        response_model=IncidentAnalysisResponse,
+        dependencies=[Depends(get_current_user)],
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["file"],
+                            "properties": {
+                                "file": {"type": "string", "format": "binary"}
+                            },
+                        }
+                    }
+                },
+            }
+        },
+        responses={
+            400: {"description": "Solicitud multipart o archivo vacío/incompleto."},
+            413: {"description": "El archivo supera 5 MB."},
+            415: {"description": "Tipo de solicitud o extensión no admitidos."},
+            422: {"description": "CSV no válido o no codificado en UTF-8."},
+        },
+    )
     async def analyze(request: Request):
         nonlocal latest
         if request.headers.get("content-type", "").split(";", 1)[0].strip() != "multipart/form-data":
@@ -178,7 +242,15 @@ def create_app(
             latest = render_csv(results)
         return summary
 
-    @app.get("/api/incidents/results/export", dependencies=[Depends(get_current_user)])
+    @app.get(
+        "/api/incidents/results/export",
+        response_model=None,
+        dependencies=[Depends(get_current_user)],
+        responses={
+            200: {"description": "Archivo CSV agregado.", "content": {"text/csv": {}}},
+            404: {"description": "No hay un análisis disponible; error JSON."},
+        },
+    )
     async def export():
         with lock:
             content = latest
@@ -190,7 +262,11 @@ def create_app(
             headers={"Content-Disposition": 'attachment; filename="results.csv"'},
         )
 
-    @app.get("/")
+    @app.get(
+        "/",
+        response_model=None,
+        responses={302: {"description": "Redirección a /uis/backoffice/.", "headers": {"Location": {"schema": {"type": "string"}}}}},
+    )
     async def home():
         return RedirectResponse("/uis/backoffice/incidents.html", status_code=302)
 

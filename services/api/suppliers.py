@@ -4,7 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from services.api.security import get_current_user
 from services.api.supplier_store import SupplierStore
-from services.api.supplier_models import Category, Country, Supplier, SupplierCreate, SupplierStatus, SupplierUpdate
+from services.api.supplier_models import (
+    Category, Country, Supplier, SupplierCreate, SupplierCreateResponse, SupplierDetail,
+    SupplierListItem, SupplierStatus, SupplierUpdate, SupplierUpdateResponse,
+)
 
 
 router = APIRouter(
@@ -18,7 +21,7 @@ def get_supplier_store(request: Request) -> SupplierStore:
     return request.app.state.supplier_store
 
 
-@router.get("", response_model=list[Supplier])
+@router.get("", response_model=list[SupplierListItem])
 def list_suppliers(
     store: SupplierStore = Depends(get_supplier_store),
     country: Country | None = None,
@@ -27,7 +30,7 @@ def list_suppliers(
     return store.list(country=country, category=category)
 
 
-@router.post("", response_model=Supplier, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=SupplierCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_supplier(
     supplier: SupplierCreate,
     store: SupplierStore = Depends(get_supplier_store),
@@ -35,7 +38,7 @@ def create_supplier(
     return store.create(supplier)
 
 
-@router.get("/{supplier_id}", response_model=Supplier)
+@router.get("/{supplier_id}", response_model=SupplierDetail)
 def get_supplier(
     supplier_id: UUID,
     store: SupplierStore = Depends(get_supplier_store),
@@ -46,7 +49,7 @@ def get_supplier(
     return supplier
 
 
-@router.patch("/{supplier_id}", response_model=Supplier)
+@router.patch("/{supplier_id}", response_model=SupplierUpdateResponse)
 def update_supplier(
     supplier_id: UUID,
     update: SupplierUpdate,

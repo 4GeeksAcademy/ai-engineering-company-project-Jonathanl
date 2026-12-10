@@ -59,8 +59,14 @@ export default function InventoryProductsPage() {
     });
   }, [assets, categoryFilter, officeFilter, search]);
 
-  const lowStockCount = assets.filter((asset) => asset.current_stock > 0 && asset.current_stock <= 5).length;
-  const outOfStockCount = assets.filter((asset) => asset.current_stock <= 0).length;
+  const stockSummary = useMemo(() => assets.reduce(
+    (summary, asset) => {
+      if (asset.current_stock <= 0) summary.outOfStock += 1;
+      else if (asset.current_stock <= 5) summary.lowStock += 1;
+      return summary;
+    },
+    { lowStock: 0, outOfStock: 0 },
+  ), [assets]);
 
   return (
     <div className="shell">
@@ -89,8 +95,8 @@ export default function InventoryProductsPage() {
         {!loading && !error && (
           <section className="inventory-summary" aria-label="Resumen del inventario">
             <article className="panel inventory-summary-card"><span>Total de activos</span><strong>{assets.length}</strong></article>
-            <article className="panel inventory-summary-card"><span>Stock bajo</span><strong className="inventory-summary-low">{lowStockCount}</strong></article>
-            <article className="panel inventory-summary-card"><span>Sin stock</span><strong className="inventory-summary-out">{outOfStockCount}</strong></article>
+            <article className="panel inventory-summary-card"><span>Stock bajo</span><strong className="inventory-summary-low">{stockSummary.lowStock}</strong></article>
+            <article className="panel inventory-summary-card"><span>Sin stock</span><strong className="inventory-summary-out">{stockSummary.outOfStock}</strong></article>
           </section>
         )}
 

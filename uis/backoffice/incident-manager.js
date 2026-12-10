@@ -73,6 +73,12 @@
       typeof value.updated_at === "string" && !Number.isNaN(Date.parse(value.updated_at));
   }
 
+  function isStatusUpdate(value) {
+    return isRecord(value) && typeof value.id === "string" &&
+      Object.prototype.hasOwnProperty.call(statusTransitions, value.status) &&
+      typeof value.updated_at === "string" && !Number.isNaN(Date.parse(value.updated_at));
+  }
+
   function isSummary(value) {
     return isRecord(value) && Number.isInteger(value.total) && value.total >= 0 &&
       [value.by_status, value.by_category, value.by_origin, value.by_branch].every(isRecord) &&
@@ -248,7 +254,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
       });
-      if (!isIncident(updated)) throw userError("El servicio devolvió una incidencia no válida. Actualiza el listado e inténtalo de nuevo.");
+      if (!isStatusUpdate(updated)) throw userError("El servicio devolvió una incidencia no válida. Actualiza el listado e inténtalo de nuevo.");
       setMessage("list-message", `Estado actualizado a «${labels.status[nextStatus]}».`);
       await Promise.all([loadIncidents(), loadSummary()]);
     } catch (error) {

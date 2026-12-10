@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import LogoutButton from "@/components/LogoutButton";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { addCandidateNote, deleteCandidateNote, getCandidate, getCandidateNotes, updateCandidate } from "@/lib/api";
 import { formatCandidateDate, getInitials, stageLabels, stageOptions, statusLabels, statusOptions } from "@/lib/domain";
 import type { Candidate, CandidateNote, CandidateStage, CandidateStatus } from "@/types/candidate";
+
+const CandidateNotes = dynamic(() => import("@/components/CandidateNotes"), {
+  loading: () => <section className="panel section-card notes-card state" role="status">Cargando notas internas…</section>,
+});
 
 export default function CandidateDetailPage() {
   const params = useParams<{ id: string }>();
@@ -15,7 +20,7 @@ export default function CandidateDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notes, setNotes] = useState<CandidateNote[]>([]);
-  const [notesLoading, setNotesLoading] = useState(true);
+  const [notesLoading, setNotesLoading] = useState(false);
   const [notesError, setNotesError] = useState("");
   const [noteContent, setNoteContent] = useState("");
   const [noteSaving, setNoteSaving] = useState(false);
@@ -27,6 +32,7 @@ export default function CandidateDetailPage() {
   const [updateFeedback, setUpdateFeedback] = useState("");
   const [updateError, setUpdateError] = useState("");
   const [notesReloadKey, setNotesReloadKey] = useState(0);
+  const [showNotes, setShowNotes] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +53,7 @@ export default function CandidateDetailPage() {
   }, [id]);
 
   useEffect(() => {
+    if (!showNotes) return;
     let active = true;
     async function loadNotes() {
       setNotesLoading(true);
@@ -62,7 +69,7 @@ export default function CandidateDetailPage() {
     }
     void loadNotes();
     return () => { active = false; };
-  }, [id, notesReloadKey]);
+  }, [id, notesReloadKey, showNotes]);
 
   async function changeCandidateField(field: "status", value: CandidateStatus): Promise<void>;
   async function changeCandidateField(field: "stage", value: CandidateStage): Promise<void>;
@@ -171,15 +178,23 @@ export default function CandidateDetailPage() {
             </div>
             <section className="panel section-card notes-card">
               <h2 className="section-title">Notas internas <span className="count">({notes.length})</span></h2>
-              <form className="note-form" onSubmit={submitNote}>
-                <label className="field-label" htmlFor="new-note">Añadir nota para el equipo</label>
-                <textarea id="new-note" className="control note-input" value={noteContent} onChange={(event) => setNoteContent(event.target.value)} placeholder="Escribe una nota interna sobre esta candidatura…" rows={3} maxLength={2000} />
-                <button className="primary-button" type="submit" disabled={noteSaving || Boolean(deletingNoteId) || !noteContent.trim()}>{noteSaving ? "Guardando…" : "Añadir nota"}</button>
-              </form>
-              {noteFeedback && <p className="feedback-success" role="status">{noteFeedback}</p>}
-              {noteError && <p className="feedback-error" role="alert">{noteError} Vuelve a intentarlo; si el problema continúa, contacta con soporte.</p>}
-              {notesLoading ? <p className="state" role="status"><span className="loading-dot" />Cargando notas…</p> : notesError ? <div className="state error" role="alert"><p>No se pudieron cargar las notas.</p><p>{notesError}</p><button type="button" className="control" onClick={() => setNotesReloadKey((value) => value + 1)}>Volver a intentar</button></div> : notes.length === 0 ? <p className="state">Todavía no hay notas para esta candidatura.</p> : (
-                <ul className="notes-list">{notes.map((note) => <li className="note-item" key={note.id}><div><p className="note-content">{note.content}</p><time className="subtle" dateTime={note.created_at}>{formatCandidateDate(note.created_at)}</time></div><button className="delete-button" type="button" disabled={Boolean(deletingNoteId)} onClick={() => void removeNote(note.id)} aria-label={`Eliminar nota del ${formatCandidateDate(note.created_at)}`}>{deletingNoteId === note.id ? "Eliminando…" : "Eliminar"}</button></li>)}</ul>
+              {!showNotes ? (
+                <button className="secondary-button" type="button" onClick={() => setShowNotes(true)}>Cargar notas internas</button>
+              ) : (
+                <CandidateNotes
+                  notes={notes}
+                  loading={notesLoading}
+                  error={notesError}
+                  content={noteContent}
+                  saving={noteSaving}
+                  deletingNoteId={deletingNoteId}
+                  feedback={noteFeedback}
+                  actionError={noteError}
+                  onContentChange={setNoteContent}
+                  onSubmit={submitNote}
+                  onDelete={(noteId) => void removeNote(noteId)}
+                  onRetry={() => setNotesReloadKey((value) => value + 1)}
+                />
               )}
             </section>
           </>
