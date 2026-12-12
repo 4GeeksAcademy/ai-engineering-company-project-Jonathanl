@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { setTelemetryUserId } from "@/services/telemetryContext";
 
 interface HealthState {
   loading: boolean;
@@ -22,6 +23,18 @@ interface MetricCardProps {
   title: string;
   value: number | null;
   description: string;
+}
+
+function getTokenSubject(token: string): string | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = JSON.parse(window.atob(base64)) as { sub?: unknown };
+    return typeof decoded.sub === "string" && decoded.sub.length > 0 ? decoded.sub : null;
+  } catch {
+    return null;
+  }
 }
 
 function MetricCard({ title, value, description }: MetricCardProps) {
@@ -137,6 +150,7 @@ export function BackofficeDashboardClient() {
       }
 
       setToken(data.access_token);
+      setTelemetryUserId(getTokenSubject(data.access_token));
       setPassword("");
       setMessage("Sesión iniciada en memoria. Datos sincronizados con la API interna.");
       await loadOperationalData(data.access_token);
@@ -148,6 +162,7 @@ export function BackofficeDashboardClient() {
   }
 
   function handleLogout() {
+    setTelemetryUserId(null);
     setToken(null);
     setUser(null);
     setSnapshot({ incidentsTotal: null, suppliersCount: null, inventoryCount: null });
