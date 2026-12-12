@@ -22,6 +22,7 @@ from services.api.incident_store import IncidentStore
 from services.api.incident_routes import router as incident_router
 from services.api.incident_models import IncidentCategory, IncidentStatus
 from services.api.profiles import router as profiles_router
+from services.api.routers.telemetry import router as telemetry_router
 from services.api.routers.inventory import router as inventory_router
 from services.api.security import get_current_user
 from scripts.seed_incidents import seed_incidents as seed_historical_incidents
@@ -276,6 +277,7 @@ def create_app(
     app.include_router(users_router)
     app.include_router(profiles_router)
     app.include_router(inventory_router)
+    app.include_router(telemetry_router)
     backoffice_dir = ROOT / "uis" / "backoffice"
     uis_dir = ROOT / "uis"
     if backoffice_dir.is_dir():

@@ -10,6 +10,7 @@ def test_load_settings_reads_dotenv_file(tmp_path, monkeypatch):
         "ACCESS_TOKEN_EXPIRE_MINUTES=45\n"
         "RESEND_API_KEY=test-resend-key\n"
         "RESEND_FROM_EMAIL=verified@example.com\n"
+        "TELEMETRY_ENDPOINT=https://telemetry.example.test/events\n"
     )
     monkeypatch.setattr(settings, "ENV_FILE", env_file)
     monkeypatch.delenv("SECRET_KEY", raising=False)
@@ -23,6 +24,7 @@ def test_load_settings_reads_dotenv_file(tmp_path, monkeypatch):
     assert result.access_token_expire_minutes == 45
     assert result.resend_api_key == "test-resend-key"
     assert result.resend_from_email == "verified@example.com"
+    assert result.telemetry_endpoint == "https://telemetry.example.test/events"
 
 
 @pytest.mark.parametrize(

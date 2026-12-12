@@ -16,6 +16,7 @@ class Settings:
     resend_from_email: str
     frontend_base_url: str
     password_reset_expire_minutes: int
+    telemetry_endpoint: str
 
 
 def load_settings() -> Settings:
@@ -50,4 +51,5 @@ def load_settings() -> Settings:
         resend_from_email=os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev"),
         frontend_base_url=os.getenv("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/"),
         password_reset_expire_minutes=reset_expiration_minutes,
+        telemetry_endpoint=os.getenv("TELEMETRY_ENDPOINT", "http://localhost:8000/telemetry/events"),
     )
