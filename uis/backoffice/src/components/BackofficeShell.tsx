@@ -9,11 +9,11 @@ export function BackofficeShell() {
           <small>Operaciones internas</small>
         </div>
         <nav className="sidebar-nav" aria-label="Navegación interna">
-          <a href="#resumen" className="active">
+          <a href="#resumen" className="active" data-telemetry-section="reports">
             Panel general
           </a>
-          <a href="#acceso">Autenticación</a>
-          <a href="#modulos">Módulos activos</a>
+          <a href="#acceso" data-telemetry-section="users">Autenticación</a>
+          <a href="#modulos" data-telemetry-section="other">Módulos activos</a>
           <a href="/backend/docs" target="_blank" rel="noreferrer">
             API Docs (FastAPI)
           </a>

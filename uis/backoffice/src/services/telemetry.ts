@@ -1,6 +1,6 @@
 import { getTelemetryUserId } from "./telemetryContext";
+import { TELEMETRY_SCHEMA_VERSION } from "./telemetrySchema";
 
-const SCHEMA_VERSION = "1.0.0";
 const BATCH_INTERVAL_MS = 10_000;
 const MAX_BATCH_SIZE = 20;
 const MAX_RETRIES = 3;
@@ -22,6 +22,48 @@ let sessionId: string | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let activeFlush: Promise<void> | null = null;
 let lifecycleRegistered = false;
+
+const telemetryProperties: Record<string, Record<string, readonly string[]>> = {
+  backoffice_section_viewed: {
+    section: ["inventory", "incidents", "suppliers", "profiles", "users", "reports", "other"],
+  },
+  frontend_error_reported: {
+    error_class: ["network", "render", "validation", "runtime", "unknown"],
+    area: ["inventory", "incidents", "suppliers", "auth", "navigation", "other"],
+    severity: ["warning", "error", "fatal"],
+  },
+  api_latency_recorded: {
+    route_group: ["auth", "inventory", "incidents", "suppliers", "profiles", "users", "other"],
+    method: ["GET", "POST", "PUT", "PATCH", "DELETE", "OTHER"],
+    status_class: ["2xx", "3xx", "4xx", "5xx"],
+    duration_ms: [],
+  },
+  auth_login_attempted: {
+    result: ["success", "failure"],
+    reason_code: ["authenticated", "authentication_failed"],
+  },
+};
+
+function hasValidProperties(eventType: string, properties: Record<string, unknown>): boolean {
+  const allowed = telemetryProperties[eventType];
+  if (!allowed || Object.keys(properties).length !== Object.keys(allowed).length) return false;
+  for (const [key, values] of Object.entries(allowed)) {
+    const value = properties[key];
+    if (eventType === "api_latency_recorded" && key === "duration_ms") {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return false;
+      continue;
+    }
+    if (typeof value !== "string" || !values.includes(value)) return false;
+  }
+  if (eventType === "api_latency_recorded") {
+    return true;
+  }
+  if (eventType === "auth_login_attempted") {
+    return (properties.result === "success" && properties.reason_code === "authenticated") ||
+      (properties.result === "failure" && properties.reason_code === "authentication_failed");
+  }
+  return true;
+}
 
 function getEndpoint(): string | null {
   const endpoint = process.env.NEXT_PUBLIC_TELEMETRY_ENDPOINT;
@@ -122,6 +164,7 @@ async function flushQueue(keepalive = false): Promise<void> {
 /** Capture an allowlisted event payload; envelope fields are generated here. */
 export function track(eventType: string, properties: Record<string, unknown>): void {
   if (typeof window === "undefined") return;
+  if (!hasValidProperties(eventType, properties)) return;
 
   registerLifecycleHandlers();
   queue.push({
@@ -130,7 +173,7 @@ export function track(eventType: string, properties: Record<string, unknown>): v
     session_id: getSessionId(),
     user_id: getTelemetryUserId(),
     event_type: eventType,
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: TELEMETRY_SCHEMA_VERSION,
     requestId: crypto.randomUUID(),
     properties,
   });

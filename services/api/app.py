@@ -10,6 +10,7 @@ from time import perf_counter
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
@@ -101,6 +102,13 @@ def create_app(
             database.close()
 
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:3001"],
+        allow_origin_regex=r"https://[a-z0-9-]+-3001\.app\.github\.dev",
+        allow_methods=["POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
     latest = None
     lock = Lock()
 

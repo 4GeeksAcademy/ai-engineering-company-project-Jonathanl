@@ -43,7 +43,7 @@
 
 ## Fase 3 — Instrumentación amplia: técnica y de negocio
 
-- Instrumenta, sin excepción, todas las métricas obligatorias de tu empresa `BRIEFING.md` (a través del flujo aprobado).
+- Instrumenta, sin excepción, todas las métricas obligatorias de tu empresa  `telemetry-nexova-BRIEFING.es.md` (a través del flujo aprobado).
 
 - Instrumenta un piso técnico transversal que aplique a cualquier parte de la aplicación y no solo al inventario:
   - Errores de frontend no capturados (`window.onerror`, `unhandledrejection`, o Error Boundaries)
