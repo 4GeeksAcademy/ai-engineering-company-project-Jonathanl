@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import LogoutButton from "@/components/LogoutButton";
-import { getAssets, InventoryApiError } from "@/lib/inventory";
+import { attemptDirectStockEdit, configureAssetTelemetry, getAssets, InventoryApiError } from "@/lib/inventory";
+import { track } from "@/lib/telemetry";
 import type { Asset, AssetCategory, NexovaOffice } from "@/types/inventory";
 
 const categoryLabels: Record<AssetCategory, string> = {
@@ -13,10 +14,9 @@ const categoryLabels: Record<AssetCategory, string> = {
   training_materials: "Material de formación",
 };
 
-// Umbrales visuales de stock: 0 = sin stock (rojo), 1–5 = bajo (ámbar), 6 o más = saludable (verde).
-function getStockStatus(stock: number): { label: string; className: string } {
+function getStockStatus(stock: number, minimumStock: number | null): { label: string; className: string } {
   if (stock <= 0) return { label: "Sin stock", className: "inventory-stock inventory-stock-out" };
-  if (stock <= 5) return { label: "Stock bajo", className: "inventory-stock inventory-stock-low" };
+  if (minimumStock !== null && stock < minimumStock) return { label: "Stock bajo", className: "inventory-stock inventory-stock-low" };
   return { label: "Stock saludable", className: "inventory-stock inventory-stock-healthy" };
 }
 
@@ -28,6 +28,13 @@ export default function InventoryProductsPage() {
   const [officeFilter, setOfficeFilter] = useState<"" | NexovaOffice>("");
   const [categoryFilter, setCategoryFilter] = useState<"" | AssetCategory>("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [configuringAssetId, setConfiguringAssetId] = useState<number | null>(null);
+  const [configCategory, setConfigCategory] = useState<"" | "training_kit" | "certification" | "onboarding_equipment">("");
+  const [configProgramme, setConfigProgramme] = useState("");
+  const [configMinimum, setConfigMinimum] = useState("1");
+  const [configMessage, setConfigMessage] = useState("");
+  const [stockEditAsset, setStockEditAsset] = useState<Asset | null>(null);
+  const [requestedStock, setRequestedStock] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -62,7 +69,7 @@ export default function InventoryProductsPage() {
   const stockSummary = useMemo(() => assets.reduce(
     (summary, asset) => {
       if (asset.current_stock <= 0) summary.outOfStock += 1;
-      else if (asset.current_stock <= 5) summary.lowStock += 1;
+      else if (asset.minimum_stock !== null && asset.current_stock < asset.minimum_stock) summary.lowStock += 1;
       return summary;
     },
     { lowStock: 0, outOfStock: 0 },
@@ -148,7 +155,7 @@ export default function InventoryProductsPage() {
                 </tr></thead>
                 <tbody>
                   {filteredAssets.map((asset) => {
-                    const stockStatus = getStockStatus(asset.current_stock);
+                    const stockStatus = getStockStatus(asset.current_stock, asset.minimum_stock);
                     return (
                       <tr key={asset.id}>
                         <td><span className="inventory-asset-name">{asset.name}</span></td>
@@ -160,6 +167,14 @@ export default function InventoryProductsPage() {
                           <div className="inventory-actions">
                             <Link className="inventory-action-link" href={`/backoffice/inventory/orders/inbound?assetId=${asset.id}`}>Registrar entrada</Link>
                             <Link className="inventory-action-link" href={`/backoffice/inventory/orders/outbound?assetId=${asset.id}`}>Registrar salida</Link>
+                            <button className="inventory-action-link" type="button" onClick={() => {
+                              setConfiguringAssetId(asset.id);
+                              setConfigCategory(asset.product_category ?? "");
+                              setConfigProgramme(asset.programme_id ?? "");
+                              setConfigMinimum(String(asset.minimum_stock ?? 1));
+                              setConfigMessage("");
+                            }}>{asset.product_category && asset.programme_id && asset.minimum_stock !== null ? "Editar dimensiones" : "Configurar evento"}</button>
+                            <button className="inventory-action-link" type="button" onClick={() => { setStockEditAsset(asset); setRequestedStock(String(asset.current_stock)); }}>{"Intentar ajuste directo"}</button>
                           </div>
                         </td>
                       </tr>
@@ -168,6 +183,60 @@ export default function InventoryProductsPage() {
                 </tbody>
               </table>
             </div>
+          )}
+          {configuringAssetId !== null && (
+            <form className="panel candidate-form inventory-order-form" onSubmit={async (event) => {
+              event.preventDefault();
+              const target = assets.find((asset) => asset.id === configuringAssetId);
+              if (!target) return;
+              if (!configCategory) {
+                setConfigMessage("Selecciona una categoría de negocio explícitamente.");
+                return;
+              }
+              try {
+                const updated = await configureAssetTelemetry(target.id, { product_category: configCategory, programme_id: configProgramme.trim(), minimum_stock: Number(configMinimum) });
+                setAssets((current) => current.map((asset) => asset.id === updated.id ? updated : asset));
+                setConfigMessage("Dimensiones y mínimo guardados.");
+                setConfiguringAssetId(null);
+              } catch (cause) {
+                setConfigMessage(cause instanceof InventoryApiError ? cause.message : "No se pudo guardar la configuración.");
+              }
+            }}>
+              <h2>Configurar dimensiones de inventario</h2>
+              <label>Categoría Nexova<select className="control" required value={configCategory} onChange={(event) => setConfigCategory(event.target.value as typeof configCategory)}><option value="">Selecciona categoría</option><option value="training_kit">Kit de formación</option><option value="certification">Certificación</option><option value="onboarding_equipment">Equipo de onboarding</option></select></label>
+              <label>Programa o área (ID estable)<input className="control" required maxLength={100} value={configProgramme} onChange={(event) => setConfigProgramme(event.target.value)} /></label>
+              <label>Stock mínimo configurado<input className="control" type="number" min="1" step="1" required value={configMinimum} onChange={(event) => setConfigMinimum(event.target.value)} /></label>
+              {configMessage && <p role="status">{configMessage}</p>}
+              <button className="primary-button" type="submit">Guardar configuración</button>
+              <button className="secondary-button" type="button" onClick={() => setConfiguringAssetId(null)}>Cancelar</button>
+            </form>
+          )}
+          {stockEditAsset && (
+            <form className="panel candidate-form inventory-order-form" onSubmit={async (event) => {
+              event.preventDefault();
+              try {
+                await attemptDirectStockEdit(stockEditAsset.id, Number(requestedStock));
+                setConfigMessage("La API aceptó la edición inesperadamente; revisar configuración.");
+              } catch (cause) {
+                if (cause instanceof InventoryApiError && cause.status === 409 && cause.code === "direct_edit_not_allowed" && typeof cause.stockBefore === "number" && stockEditAsset.product_id && stockEditAsset.product_category && stockEditAsset.programme_id) {
+                  track("direct_stock_edit_rejected", {
+                    office: stockEditAsset.office.toLowerCase(), product_id: stockEditAsset.product_id,
+                    product_category: stockEditAsset.product_category, programme_id: stockEditAsset.programme_id,
+                    quantity: Number(requestedStock), currency: stockEditAsset.office === "Valencia" ? "EUR" : "USD",
+                    stock_before: cause.stockBefore,
+                    rejection_reason: "direct_edit_not_allowed",
+                  });
+                }
+                setConfigMessage(cause instanceof InventoryApiError ? cause.message : "La edición directa fue rechazada.");
+              }
+            }}>
+              <h2>Intento de edición directa</h2>
+              <p>Esta operación está prohibida; se registrará el rechazo devuelto por la API.</p>
+              <label>Stock solicitado<input className="control" type="number" min="0" step="1" required value={requestedStock} onChange={(event) => setRequestedStock(event.target.value)} /></label>
+              {configMessage && <p role="status">{configMessage}</p>}
+              <button className="primary-button" type="submit">Enviar intento y registrar rechazo</button>
+              <button className="secondary-button" type="button" onClick={() => setStockEditAsset(null)}>Cancelar</button>
+            </form>
           )}
         </section>
       </main>

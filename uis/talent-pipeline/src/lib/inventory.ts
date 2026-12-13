@@ -6,6 +6,7 @@ import type {
   AssetExit,
   AssetExitCreate,
   InventoryOrder,
+  InventorySupplier,
 } from "@/types/inventory";
 
 const INVENTORY_API_BASE = "/nexova-api/inventory";
@@ -13,16 +14,22 @@ const INVENTORY_API_BASE = "/nexova-api/inventory";
 type ApiErrorBody = {
   error?: string | { message?: string };
   detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>;
+  code?: string;
+  stock_before?: number;
 };
 
 /** Error explícito de la API de inventario; status es 0 para fallos de red. */
 export class InventoryApiError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly stockBefore?: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string, stockBefore?: number) {
     super(message);
     this.name = "InventoryApiError";
     this.status = status;
+    this.code = code;
+    this.stockBefore = stockBefore;
   }
 }
 
@@ -60,7 +67,13 @@ async function parseError(response: Response): Promise<InventoryApiError> {
   } catch {
     // Respuestas no JSON usan un mensaje local legible basado en el status.
   }
-  return new InventoryApiError(errorMessage(body, response.status), response.status);
+  const detail = body.detail && typeof body.detail === "object" && !Array.isArray(body.detail)
+    ? body.detail as { code?: string; message?: string; stock_before?: number }
+    : undefined;
+  return new InventoryApiError(
+    detail?.message ?? errorMessage(body, response.status), response.status,
+    detail?.code ?? body.code, detail?.stock_before ?? body.stock_before,
+  );
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -107,9 +120,27 @@ export function getAssets(): Promise<Asset[]> {
   return request<Asset[]>("/products");
 }
 
+export function getInventorySuppliers(): Promise<InventorySupplier[]> {
+  return request<InventorySupplier[]>("/suppliers");
+}
+
 /** Obtiene un activo y su stock actual. */
 export function getAsset(assetId: number): Promise<Asset> {
   return request<Asset>(`/products/${encodeURIComponent(assetId)}`);
+}
+
+export function configureAssetTelemetry(assetId: number, data: { product_category: NonNullable<Asset["product_category"]>; programme_id: string; minimum_stock: number }): Promise<Asset> {
+  return request<Asset>(`/products/${encodeURIComponent(assetId)}/telemetry-configuration`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function attemptDirectStockEdit(assetId: number, quantity: number): Promise<never> {
+  return request<never>(`/products/${encodeURIComponent(assetId)}/stock`, {
+    method: "PUT",
+    body: JSON.stringify({ asset_id: assetId, quantity }),
+  });
 }
 
 /** Registra una entrada de activos (compra o entrega recibida). */

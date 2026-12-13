@@ -23,7 +23,11 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.replace("/");
+      const requestedPath = new URLSearchParams(window.location.search).get("next");
+      const safeDestination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+        ? requestedPath
+        : "/";
+      router.replace(safeDestination);
     } catch (cause) {
       setError(cause instanceof AuthRequestError ? cause.message : "No se pudo conectar con el servicio. Inténtalo de nuevo.");
     } finally {

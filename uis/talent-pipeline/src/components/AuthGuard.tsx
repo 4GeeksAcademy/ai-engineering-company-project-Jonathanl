@@ -22,7 +22,8 @@ export default function AuthGuard({ children }: Readonly<{ children: React.React
 
     let active = true;
     if (!localStorage.getItem(AUTH_TOKEN_KEY)) {
-      router.replace("/login");
+      const requestedPath = `${window.location.pathname}${window.location.search}`;
+      router.replace(`/login?next=${encodeURIComponent(requestedPath)}`);
       return;
     }
 
@@ -31,12 +32,14 @@ export default function AuthGuard({ children }: Readonly<{ children: React.React
       .then((response) => {
         if (!active) return;
         if (!response) {
-          router.replace("/login");
+          const requestedPath = `${window.location.pathname}${window.location.search}`;
+          router.replace(`/login?next=${encodeURIComponent(requestedPath)}`);
           return;
         }
         if (response.status === 401) {
           localStorage.removeItem(AUTH_TOKEN_KEY);
-          router.replace("/login");
+          const requestedPath = `${window.location.pathname}${window.location.search}`;
+          router.replace(`/login?next=${encodeURIComponent(requestedPath)}`);
           return;
         }
         if (!response.ok) {

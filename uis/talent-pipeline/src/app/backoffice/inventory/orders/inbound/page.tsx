@@ -3,18 +3,21 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import LogoutButton from "@/components/LogoutButton";
-import { createAssetEntry, getAssets, InventoryApiError } from "@/lib/inventory";
-import type { Asset, NexovaOffice } from "@/types/inventory";
+import { createAssetEntry, getAssets, getInventorySuppliers, InventoryApiError } from "@/lib/inventory";
+import { track } from "@/lib/telemetry";
+import type { Asset, InventorySupplier, NexovaOffice } from "@/types/inventory";
 
 const offices: NexovaOffice[] = ["Valencia", "Miami"];
 
 export default function InventoryInboundPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [suppliers, setSuppliers] = useState<InventorySupplier[]>([]);
   const [assetsLoading, setAssetsLoading] = useState(true);
   const [assetsError, setAssetsError] = useState("");
   const [assetId, setAssetId] = useState("");
   const [quantity, setQuantity] = useState("");
-  const [supplier, setSupplier] = useState("");
+  const [supplierId, setSupplierId] = useState("");
+  const [unitCost, setUnitCost] = useState("");
   const [office, setOffice] = useState<NexovaOffice>("Valencia");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -27,9 +30,10 @@ export default function InventoryInboundPage() {
       setAssetsLoading(true);
       setAssetsError("");
       try {
-        const result = await getAssets();
+        const [result, supplierOptions] = await Promise.all([getAssets(), getInventorySuppliers()]);
         if (!active) return;
         setAssets(result);
+        setSuppliers(supplierOptions);
         const requestedAssetId = new URLSearchParams(window.location.search).get("assetId");
         if (requestedAssetId && result.some((asset) => String(asset.id) === requestedAssetId)) {
           setAssetId(requestedAssetId);
@@ -61,13 +65,25 @@ export default function InventoryInboundPage() {
       const created = await createAssetEntry({
         asset_id: Number(assetId),
         quantity: Number(quantity),
-        supplier: supplier.trim(),
+        supplier_id: supplierId,
+        unit_cost: Number(unitCost),
         office,
       });
+      if (created.product_id && created.product_category && created.programme_id && created.supplier_id && created.unit_cost !== null) {
+        const currency = created.office === "Valencia" ? "EUR" : "USD";
+        track("inbound_order_created", {
+          office: created.office.toLowerCase(), product_id: created.product_id,
+          product_category: created.product_category, programme_id: created.programme_id,
+          quantity: created.quantity, currency, order_id: created.order_id,
+          supplier_id: created.supplier_id, unit_cost: created.unit_cost,
+          total_cost: created.unit_cost * created.quantity,
+        });
+      }
       setSuccess(`Entrada registrada correctamente: ${created.quantity} unidades de ${created.asset_name}.`);
       setAssetId("");
       setQuantity("");
-      setSupplier("");
+      setSupplierId("");
+      setUnitCost("");
       setOffice("Valencia");
     } catch (cause) {
       setSubmitError(cause instanceof InventoryApiError ? cause.message : "No se pudo registrar la entrada. Inténtalo de nuevo.");
@@ -130,7 +146,14 @@ export default function InventoryInboundPage() {
             </div>
             <div className="form-field form-field-wide">
               <label htmlFor="inbound-supplier">Proveedor <span aria-hidden="true">*</span></label>
-              <input id="inbound-supplier" className="control" type="text" required maxLength={200} value={supplier} placeholder="Nombre del proveedor o vendedor" onChange={(event) => { setSupplier(event.target.value); setSubmitError(""); setSuccess(""); }} />
+              <select id="inbound-supplier" className="control" required value={supplierId} onChange={(event) => { setSupplierId(event.target.value); setSubmitError(""); setSuccess(""); }}>
+                <option value="">Selecciona proveedor</option>
+                {suppliers.map((supplierOption) => <option key={supplierOption.id} value={supplierOption.id}>{supplierOption.name}</option>)}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="inbound-unit-cost">Costo unitario <span aria-hidden="true">*</span></label>
+              <input id="inbound-unit-cost" className="control" type="number" min="0" step="0.01" required inputMode="decimal" value={unitCost} onChange={(event) => { setUnitCost(event.target.value); setSubmitError(""); setSuccess(""); }} />
             </div>
           </div>
           {submitError && <p className="feedback-error inventory-form-feedback" role="alert">{submitError}</p>}

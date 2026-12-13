@@ -1,14 +1,70 @@
 import logging
+from math import isfinite
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["telemetry"])
+
+
+class InventoryEventProperties(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    office: str = Field(pattern=r"^(valencia|miami)$")
+    product_id: str = Field(min_length=1)
+    product_category: str = Field(pattern=r"^(training_kit|certification|onboarding_equipment)$")
+    programme_id: str = Field(min_length=1)
+    quantity: int = Field(ge=0)
+    currency: str = Field(pattern=r"^(EUR|USD)$")
+
+    @model_validator(mode="after")
+    def validate_currency(self):
+        expected = "EUR" if self.office == "valencia" else "USD"
+        if self.currency != expected:
+            raise ValueError(f"{self.office} requires {expected}")
+        return self
+
+
+class InboundProperties(InventoryEventProperties):
+    quantity: int = Field(ge=1)
+    order_id: str = Field(min_length=1)
+    supplier_id: str = Field(min_length=1)
+    unit_cost: float = Field(ge=0)
+    total_cost: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_costs(self):
+        if not isfinite(self.unit_cost) or not isfinite(self.total_cost):
+            raise ValueError("cost values must be finite")
+        return self
+
+
+class OutboundProperties(InventoryEventProperties):
+    quantity: int = Field(ge=1)
+    order_id: str = Field(min_length=1)
+    delivery_type: str = Field(pattern=r"^(allocation|consumption)$")
+
+
+class ThresholdProperties(InventoryEventProperties):
+    stock_before: int = Field(ge=0)
+    minimum_stock: int = Field(ge=1)
+    triggering_order_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_crossing(self):
+        if not self.stock_before >= self.minimum_stock > self.quantity:
+            raise ValueError("event must represent a downward threshold crossing")
+        return self
+
+
+class DirectEditRejectedProperties(InventoryEventProperties):
+    stock_before: int = Field(ge=0)
+    rejection_reason: str = Field(pattern=r"^direct_edit_not_allowed$")
 
 
 class TelemetryEvent(BaseModel):
@@ -25,11 +81,26 @@ class TelemetryEvent(BaseModel):
     requestId: str | None
     properties: dict[str, Any]
 
+    @model_validator(mode="after")
+    def validate_known_inventory_event(self):
+        if self.timestamp.tzinfo is None or self.timestamp.utcoffset() is None:
+            raise ValueError("timestamp must include a timezone")
+        schemas = {
+            "inbound_order_created": InboundProperties,
+            "outbound_order_created": OutboundProperties,
+            "stock_threshold_triggered": ThresholdProperties,
+            "direct_stock_edit_rejected": DirectEditRejectedProperties,
+        }
+        schema = schemas.get(self.event_type)
+        if schema is not None:
+            schema.model_validate(self.properties)
+        return self
+
 
 class TelemetryBatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    events: list[TelemetryEvent]
+    events: list[TelemetryEvent] = Field(max_length=20)
 
 
 @router.post("/telemetry/events", status_code=200)

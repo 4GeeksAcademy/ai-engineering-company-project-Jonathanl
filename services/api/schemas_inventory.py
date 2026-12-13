@@ -2,11 +2,13 @@
 
 from datetime import datetime
 from typing import Annotated, Literal, Optional, Union
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 AssetCategory = Literal["hardware", "peripherals", "office_supplies", "training_materials"]
 NexovaOffice = Literal["Valencia", "Miami"]
+TelemetryProductCategory = Literal["training_kit", "certification", "onboarding_equipment"]
 
 
 # ============================================================================
@@ -20,6 +22,9 @@ class AssetRequest(BaseModel):
     sku: str = Field(..., min_length=1, description="Código SKU único")
     category: AssetCategory = Field(..., description="hardware | peripherals | office_supplies | training_materials")
     office: NexovaOffice = Field(..., description="Valencia o Miami")
+    product_category: TelemetryProductCategory | None = None
+    programme_id: str | None = Field(default=None, min_length=1, max_length=100)
+    minimum_stock: int | None = Field(default=None, ge=1)
 
 
 class AssetResponse(BaseModel):
@@ -32,6 +37,22 @@ class AssetResponse(BaseModel):
     category: str
     office: str
     current_stock: int = Field(description="Calculado: SUM(entries) - SUM(exits)")
+    product_id: str | None
+    product_category: TelemetryProductCategory | None
+    programme_id: str | None
+    minimum_stock: int | None
+
+
+class AssetTelemetryConfiguration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_category: TelemetryProductCategory
+    programme_id: str = Field(min_length=1, max_length=100)
+    minimum_stock: int = Field(ge=1)
+
+
+class InventorySupplierResponse(BaseModel):
+    id: UUID
+    name: str
 
 # ============================================================================
 # ASSET ENTRY (Inbound) Schemas
@@ -42,8 +63,16 @@ class AssetEntryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     asset_id: int = Field(..., gt=0, description="ID del activo")
     quantity: int = Field(..., gt=0, description="Cantidad recibida")
-    supplier: str = Field(..., min_length=1, description="Nombre del proveedor")
+    supplier_id: UUID
+    unit_cost: float = Field(..., ge=0)
     office: NexovaOffice = Field(..., description="Valencia o Miami")
+
+
+class DirectStockEditRequest(BaseModel):
+    """Forbidden direct stock target; accepted only to return a controlled rejection."""
+    model_config = ConfigDict(extra="forbid")
+    asset_id: int = Field(gt=0)
+    quantity: int = Field(ge=0)
 
 
 class AssetMovementResponse(BaseModel):
@@ -54,7 +83,14 @@ class AssetMovementResponse(BaseModel):
 
 
 class AssetEntryResponse(AssetMovementResponse):
-    pass
+    order_id: str
+    office: NexovaOffice
+    quantity: int
+    product_id: str | None
+    product_category: TelemetryProductCategory | None
+    programme_id: str | None
+    supplier_id: UUID | None
+    unit_cost: float | None
 
 
 # ============================================================================
@@ -84,7 +120,15 @@ class AssetExitRequest(BaseModel):
 
 
 class AssetExitResponse(AssetMovementResponse):
-    pass
+    order_id: str
+    product_id: str | None
+    product_category: TelemetryProductCategory | None
+    programme_id: str | None
+    stock_before: int
+    stock_after: int
+    minimum_stock: int | None
+    office: NexovaOffice
+    exit_type: Literal["allocation", "consumption"]
 
 
 class OrderAssetResponse(BaseModel):

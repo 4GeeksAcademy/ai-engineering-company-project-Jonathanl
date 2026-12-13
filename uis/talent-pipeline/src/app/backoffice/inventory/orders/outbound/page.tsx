@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import LogoutButton from "@/components/LogoutButton";
 import { createAssetExit, getAsset, getAssets, InventoryApiError } from "@/lib/inventory";
+import { track } from "@/lib/telemetry";
 import type { Asset, ExitType, NexovaOffice } from "@/types/inventory";
 
 const offices: NexovaOffice[] = ["Valencia", "Miami"];
@@ -101,6 +102,23 @@ export default function InventoryOutboundPage() {
         assigned_to: exitType === "allocation" ? assignedTo.trim() : null,
         office,
       });
+      if (created.product_id && created.product_category && created.programme_id) {
+        const currency = created.office === "Valencia" ? "EUR" : "USD";
+        track("outbound_order_created", {
+          office: created.office.toLowerCase(), product_id: created.product_id,
+          product_category: created.product_category, programme_id: created.programme_id,
+          quantity: created.quantity, currency, order_id: created.order_id,
+          delivery_type: created.exit_type,
+        });
+        if (created.minimum_stock !== null && created.stock_before >= created.minimum_stock && created.stock_after < created.minimum_stock) {
+          track("stock_threshold_triggered", {
+            office: created.office.toLowerCase(), product_id: created.product_id,
+            product_category: created.product_category, programme_id: created.programme_id,
+            quantity: created.stock_after, currency, stock_before: created.stock_before,
+            minimum_stock: created.minimum_stock, triggering_order_id: created.order_id,
+          });
+        }
+      }
       setSuccess(`Salida registrada correctamente: ${created.quantity} unidades de ${created.asset_name}.`);
       setSelectedAssetId("");
       setCurrentStock(null);
