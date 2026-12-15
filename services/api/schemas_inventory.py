@@ -82,6 +82,23 @@ class AssetMovementResponse(BaseModel):
     asset_name: str
 
 
+class KitCostVarianceProperties(BaseModel):
+    """Allowlisted business properties for an approved cost-variance alert."""
+    model_config = ConfigDict(extra="forbid")
+    office: Literal["valencia", "miami"]
+    product_id: str = Field(min_length=1)
+    product_category: TelemetryProductCategory
+    programme_id: str = Field(min_length=1)
+    quantity: int = Field(ge=1)
+    currency: Literal["EUR", "USD"]
+    order_id: str = Field(min_length=1)
+    supplier_id: str = Field(min_length=1)
+    unit_cost: float = Field(ge=0)
+    historical_unit_cost: float = Field(gt=0)
+    variance_percent: float
+    threshold_percent: float = Field(ge=0)
+
+
 class AssetEntryResponse(AssetMovementResponse):
     order_id: str
     office: NexovaOffice
@@ -91,6 +108,7 @@ class AssetEntryResponse(AssetMovementResponse):
     programme_id: str | None
     supplier_id: UUID | None
     unit_cost: float | None
+    kit_cost_variance: KitCostVarianceProperties | None = None
 
 
 # ============================================================================

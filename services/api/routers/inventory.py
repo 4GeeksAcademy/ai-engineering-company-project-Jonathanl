@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlmodel import select, func
@@ -19,6 +19,7 @@ from services.api.schemas_inventory import (
     InventorySupplierResponse,
     DirectStockEditRequest,
     AssetTelemetryConfiguration,
+    KitCostVarianceProperties,
 )
 from services.api.security import get_current_user
 from services.api.user_models import User
@@ -196,6 +197,7 @@ def configure_asset_telemetry(
 @router.post("/orders/inbound", response_model=AssetEntryResponse, status_code=status.HTTP_201_CREATED)
 def create_asset_entry(
     entry_request: AssetEntryRequest,
+    request: Request,
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
     supplier_store: SupplierStore = Depends(get_supplier_store),
@@ -221,6 +223,25 @@ def create_asset_entry(
 
     entry_data = entry_request.model_dump(exclude={"supplier_id"})
     entry_data["supplier_id"] = str(entry_request.supplier_id)
+    # Alerting stays disabled until an approved threshold is configured.
+    # Baseline uses confirmed entries for the same stable product, supplier and office.
+    threshold = getattr(request.app.state.settings, "kit_cost_variance_threshold_percent", None)
+    historical_unit_cost = None
+    variance_percent = None
+    if threshold is not None and asset.product_id and asset.product_category and asset.programme_id:
+        historical_unit_cost = session.exec(
+            select(func.avg(AssetEntry.unit_cost))
+            .join(Asset, AssetEntry.asset_id == Asset.id)
+            .where(
+                Asset.product_id == asset.product_id,
+                AssetEntry.supplier_id == str(entry_request.supplier_id),
+                AssetEntry.office == entry_request.office,
+                AssetEntry.unit_cost.is_not(None),
+            )
+        ).first()
+        if historical_unit_cost is not None and historical_unit_cost > 0:
+            variance_percent = (entry_request.unit_cost - historical_unit_cost) / historical_unit_cost * 100
+
     entry = AssetEntry(
         **entry_data,
         supplier=supplier.name,
@@ -235,10 +256,39 @@ def create_asset_entry(
         session.rollback()
         raise
     invalidate_inventory_cache()
+
+    # The just-persisted row is not part of its own baseline. For this design,
+    # alerting requires at least one prior confirmed entry for this product/vendor.
     
     # Cargar la relación del activo
     session.refresh(entry, ["asset"])
     
+    kit_cost_variance = None
+    if (
+        threshold is not None
+        and historical_unit_cost is not None
+        and historical_unit_cost > 0
+        and variance_percent is not None
+        and abs(variance_percent) > threshold
+        and asset.product_id
+        and asset.product_category
+        and asset.programme_id
+    ):
+        kit_cost_variance = KitCostVarianceProperties(
+            office=entry.office.lower(),
+            product_id=asset.product_id,
+            product_category=asset.product_category,
+            programme_id=asset.programme_id,
+            quantity=entry.quantity,
+            currency="EUR" if entry.office == "Valencia" else "USD",
+            order_id=str(entry.id),
+            supplier_id=entry.supplier_id,
+            unit_cost=entry.unit_cost,
+            historical_unit_cost=float(historical_unit_cost),
+            variance_percent=variance_percent,
+            threshold_percent=threshold,
+        )
+
     return AssetEntryResponse(
         id=entry.id,
         quantity=entry.quantity,
@@ -250,6 +300,7 @@ def create_asset_entry(
         programme_id=asset.programme_id,
         supplier_id=UUID(entry.supplier_id) if entry.supplier_id else None,
         unit_cost=entry.unit_cost,
+        kit_cost_variance=kit_cost_variance,
     )
 
 

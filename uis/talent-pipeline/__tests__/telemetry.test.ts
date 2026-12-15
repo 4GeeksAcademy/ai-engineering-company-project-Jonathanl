@@ -32,4 +32,20 @@ describe("inventory telemetry allowlist", () => {
       rejection_reason: "direct_edit_not_allowed",
     })).toBe(true);
   });
+
+  it("accepts kit cost variance only when the signed calculation exceeds threshold", () => {
+    expect(validProperties("kit_cost_variance_detected", {
+      office: "valencia", product_id: "product-1", product_category: "training_kit",
+      programme_id: "program-1", quantity: 2, currency: "EUR", order_id: "entry-1",
+      supplier_id: "opaque-supplier-id", unit_cost: 12, historical_unit_cost: 10,
+      variance_percent: 20, threshold_percent: 10,
+    })).toBe(true);
+
+    expect(validProperties("kit_cost_variance_detected", {
+      office: "valencia", product_id: "product-1", product_category: "training_kit",
+      programme_id: "program-1", quantity: 2, currency: "EUR", order_id: "entry-1",
+      supplier_id: "opaque-supplier-id", unit_cost: 10.5, historical_unit_cost: 10,
+      variance_percent: 5, threshold_percent: 10,
+    })).toBe(false);
+  });
 });

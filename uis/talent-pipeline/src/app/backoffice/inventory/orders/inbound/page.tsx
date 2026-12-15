@@ -79,6 +79,9 @@ export default function InventoryInboundPage() {
           total_cost: created.unit_cost * created.quantity,
         });
       }
+      if (created.kit_cost_variance) {
+        track("kit_cost_variance_detected", created.kit_cost_variance);
+      }
       setSuccess(`Entrada registrada correctamente: ${created.quantity} unidades de ${created.asset_name}.`);
       setAssetId("");
       setQuantity("");

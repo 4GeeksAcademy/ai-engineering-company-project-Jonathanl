@@ -67,6 +67,32 @@ class DirectEditRejectedProperties(InventoryEventProperties):
     rejection_reason: str = Field(pattern=r"^direct_edit_not_allowed$")
 
 
+class KitCostVarianceProperties(InventoryEventProperties):
+    quantity: int = Field(ge=1)
+    order_id: str = Field(min_length=1)
+    supplier_id: str = Field(min_length=1)
+    unit_cost: float = Field(ge=0)
+    historical_unit_cost: float = Field(gt=0)
+    variance_percent: float
+    threshold_percent: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_variance(self):
+        if not all(isfinite(value) for value in (
+            self.unit_cost,
+            self.historical_unit_cost,
+            self.variance_percent,
+            self.threshold_percent,
+        )):
+            raise ValueError("cost and variance values must be finite")
+        expected = (self.unit_cost - self.historical_unit_cost) / self.historical_unit_cost * 100
+        if abs(expected - self.variance_percent) > 1e-6:
+            raise ValueError("variance_percent does not match the supplied costs")
+        if abs(self.variance_percent) <= self.threshold_percent:
+            raise ValueError("variance must exceed threshold")
+        return self
+
+
 class TelemetryEvent(BaseModel):
     """Standard Nexova telemetry envelope; event-specific validation is deferred."""
 
@@ -90,6 +116,7 @@ class TelemetryEvent(BaseModel):
             "outbound_order_created": OutboundProperties,
             "stock_threshold_triggered": ThresholdProperties,
             "direct_stock_edit_rejected": DirectEditRejectedProperties,
+            "kit_cost_variance_detected": KitCostVarianceProperties,
         }
         schema = schemas.get(self.event_type)
         if schema is not None:

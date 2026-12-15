@@ -45,6 +45,22 @@ export type AssetEntry = AssetMovementConfirmation & {
   programme_id: string | null;
   supplier_id: string | null;
   unit_cost: number | null;
+  kit_cost_variance: KitCostVarianceProperties | null;
+};
+
+export type KitCostVarianceProperties = {
+  office: "valencia" | "miami";
+  product_id: string;
+  product_category: NonNullable<Asset["product_category"]>;
+  programme_id: string;
+  quantity: number;
+  currency: "EUR" | "USD";
+  order_id: string;
+  supplier_id: string;
+  unit_cost: number;
+  historical_unit_cost: number;
+  variance_percent: number;
+  threshold_percent: number;
 };
 
 export type AssetExitCreate = {

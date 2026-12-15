@@ -106,3 +106,52 @@ def test_telemetry_rejects_nonfinite_cost_and_naive_timestamp():
     event["timestamp"] = "2026-12-12T10:30:00"
     response = client.post("/telemetry/events", json={"events": [event]})
     assert response.status_code == 422
+
+
+def test_telemetry_accepts_valid_kit_cost_variance():
+    response = client.post(
+        "/telemetry/events",
+        json={
+            "events": [{
+                "event_id": "00000000-0000-4000-8000-000000000006",
+                "timestamp": "2026-12-12T10:30:00Z",
+                "session_id": "session-1",
+                "user_id": None,
+                "event_type": "kit_cost_variance_detected",
+                "schemaVersion": "1.0.0",
+                "requestId": "request-1",
+                "properties": {
+                    "office": "valencia", "product_id": "p1",
+                    "product_category": "training_kit", "programme_id": "programme-1",
+                    "quantity": 2, "currency": "EUR", "order_id": "entry-2",
+                    "supplier_id": "opaque-supplier-id", "unit_cost": 12,
+                    "historical_unit_cost": 10, "variance_percent": 20,
+                    "threshold_percent": 10,
+                },
+            }]
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"received": 1}
+
+
+def test_telemetry_rejects_kit_cost_variance_without_exceeding_threshold():
+    event = {
+        "event_id": "00000000-0000-4000-8000-000000000007",
+        "timestamp": "2026-12-12T10:30:00Z", "session_id": None, "user_id": None,
+        "event_type": "kit_cost_variance_detected", "schemaVersion": "1.0.0",
+        "requestId": None,
+        "properties": {
+            "office": "valencia", "product_id": "p1",
+            "product_category": "training_kit", "programme_id": "programme-1",
+            "quantity": 1, "currency": "EUR", "order_id": "entry-3",
+            "supplier_id": "opaque-supplier-id", "unit_cost": 10.5,
+            "historical_unit_cost": 10, "variance_percent": 5,
+            "threshold_percent": 10,
+        },
+    }
+
+    response = client.post("/telemetry/events", json={"events": [event]})
+
+    assert response.status_code == 422
