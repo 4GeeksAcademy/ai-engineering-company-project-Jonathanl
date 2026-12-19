@@ -4,9 +4,11 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from services.api.security import get_current_user
+from services.api.user_models import User
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["telemetry"])
@@ -131,8 +133,13 @@ class TelemetryBatch(BaseModel):
 
 
 @router.post("/telemetry/events", status_code=200)
-async def receive_telemetry(batch: TelemetryBatch) -> dict[str, int]:
+async def receive_telemetry(
+    batch: TelemetryBatch,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, int]:
     logger.info("Received telemetry batch with %d events", len(batch.events))
     for event in batch.events:
-        logger.info("Received telemetry event_type=%s", event.event_type)
+        # Never trust an identity supplied by the browser; derive it from the validated JWT.
+        event.user_id = str(current_user.id)
+        logger.info("Received telemetry event_type=%s user_id=%s", event.event_type, event.user_id)
     return {"received": len(batch.events)}

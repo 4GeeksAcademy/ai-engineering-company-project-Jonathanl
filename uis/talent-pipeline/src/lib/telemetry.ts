@@ -1,3 +1,5 @@
+import { AUTH_TOKEN_KEY } from "@/lib/auth";
+
 export type EventType =
   | "inbound_order_created"
   | "outbound_order_created"
@@ -75,9 +77,20 @@ async function flush(): Promise<void> {
   timer = null;
   const url = endpoint();
   if (!url || queue.length === 0) return;
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) {
+    // Do not retain events across accounts or send them without an authenticated identity.
+    queue = [];
+    return;
+  }
   const batch = queue.splice(0, MAX_BATCH_SIZE);
   try {
-    const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ events: batch }), keepalive: true });
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ events: batch }),
+      keepalive: true,
+    });
     if (!response.ok && response.status >= 500) {
       queue = [...batch, ...queue].slice(0, MAX_QUEUE_SIZE);
       retryAttempts += 1;
@@ -117,12 +130,7 @@ export function track(eventType: EventType, properties: Record<string, unknown>)
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && queue.length && endpoint()) {
-      const batch = queue.splice(0, MAX_BATCH_SIZE);
-      const body = JSON.stringify({ events: batch });
-      const accepted = navigator.sendBeacon?.(endpoint()!, new Blob([body], { type: "application/json" }));
-      if (!accepted) queue = [...batch, ...queue];
-      if (queue.length && !timer) timer = setTimeout(() => void flush(), FLUSH_INTERVAL_MS);
-    }
+    // fetch with keepalive supports the Bearer header; sendBeacon cannot set one.
+    if (document.visibilityState === "hidden" && queue.length && endpoint()) void flush();
   });
 }

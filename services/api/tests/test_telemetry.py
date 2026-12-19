@@ -1,13 +1,26 @@
 import logging
+from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from services.api.security import get_current_user
 from services.api.routers.telemetry import router
+from services.api.user_models import User, UserRole
 
 
 app = FastAPI()
 app.include_router(router)
+authenticated_user = User(
+    id=UUID("00000000-0000-4000-8000-000000000099"),
+    email="telemetry-test@example.com",
+    hashed_password="not-a-real-password-hash",
+    is_active=True,
+    role=UserRole.USER,
+    created_at=datetime(2026, 12, 12, tzinfo=timezone.utc),
+)
+app.dependency_overrides[get_current_user] = lambda: authenticated_user
 client = TestClient(app)
 
 
@@ -40,7 +53,27 @@ def test_telemetry_endpoint_accepts_valid_batch_and_returns_count(caplog):
     assert response.status_code == 200
     assert response.json() == {"received": 1}
     assert "Received telemetry batch with 1 events" in caplog.text
-    assert "Received telemetry event_type=inbound_order_created" in caplog.text
+    assert "Received telemetry event_type=inbound_order_created user_id=00000000-0000-4000-8000-000000000099" in caplog.text
+
+
+def test_telemetry_uses_authenticated_user_instead_of_payload_user_id(caplog):
+    caplog.set_level(logging.INFO)
+    event = {
+        "event_id": "00000000-0000-4000-8000-000000000008",
+        "timestamp": "2026-12-12T10:30:00Z", "session_id": None,
+        "user_id": "00000000-0000-4000-8000-000000000001",
+        "event_type": "inbound_order_created", "schemaVersion": "1.0.0", "requestId": None,
+        "properties": {
+            "office": "valencia", "product_id": "p1", "product_category": "training_kit",
+            "programme_id": "onboarding", "quantity": 1, "currency": "EUR", "order_id": "o1",
+            "supplier_id": "s1", "unit_cost": 1, "total_cost": 1,
+        },
+    }
+    response = client.post("/telemetry/events", json={"events": [event]})
+
+    assert response.status_code == 200
+    assert "user_id=00000000-0000-4000-8000-000000000099" in caplog.text
+    assert "user_id=00000000-0000-4000-8000-000000000001" not in caplog.text
 
 
 def test_telemetry_endpoint_accepts_empty_batch():
