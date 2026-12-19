@@ -137,7 +137,7 @@ export default function CandidateDetailPage() {
       <header className="topbar">
         <Link className="brand" href="/">nexova<span>.</span></Link>
         <nav className="nav" aria-label="Navegación principal">
-          <Link href="/" aria-current="page">Candidaturas</Link><a href="/#equipo">Equipo</a><a href="/#informes">Informes</a>
+          <Link href="/" aria-current="page">Candidaturas</Link><Link href="/backoffice/inventory/products">Inventario</Link><Link href="/account/profile">Mi perfil</Link><a href="/#equipo">Equipo</a><a href="/#informes">Informes</a>
         </nav>
         <div className="user"><span className="avatar" aria-hidden="true">PT</span><span className="user-name">People &amp; Talent</span><LogoutButton /></div>
       </header>

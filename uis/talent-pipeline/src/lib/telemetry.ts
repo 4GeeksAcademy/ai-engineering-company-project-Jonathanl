@@ -16,7 +16,7 @@ export type EventEnvelope = {
   properties: Record<string, string | number>;
 };
 
-const MAX_BATCH_SIZE = 20;
+const MAX_BATCH_SIZE = 2;
 const MAX_QUEUE_SIZE = 1_000;
 const FLUSH_INTERVAL_MS = 10_000;
 let queue: EventEnvelope[] = [];

@@ -41,6 +41,7 @@ export default function ChangePasswordPage() {
         <Link className="brand" href="/">nexova<span>.</span></Link>
         <nav className="nav" aria-label="Navegación principal">
           <Link href="/">Candidaturas</Link>
+          <Link href="/backoffice/inventory/products">Inventario</Link>
           <Link href="/account/profile">Mi perfil</Link>
           <Link href="/account/change-password" aria-current="page">Contraseña</Link>
         </nav>

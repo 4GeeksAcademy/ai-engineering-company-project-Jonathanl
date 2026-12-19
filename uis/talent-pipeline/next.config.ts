@@ -5,8 +5,12 @@ const nextConfig: NextConfig = {
 	rewrites: async () => ({
 		beforeFiles: [
 			{
+				source: "/backend/telemetry/events",
+				destination: `${process.env.NEXOVA_API_URL ?? "http://localhost:8000"}/telemetry/events`,
+			},
+			{
 				source: "/nexova-api/:path*",
-				destination: `${process.env.NEXOVA_API_URL ?? "http://localhost:5050"}/:path*`,
+				destination: `${process.env.NEXOVA_API_URL ?? "http://localhost:8000"}/:path*`,
 			},
 		],
 	}),

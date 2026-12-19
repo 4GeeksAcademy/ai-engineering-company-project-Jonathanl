@@ -15,6 +15,10 @@ const fieldLabels: Record<AuthField, string> = {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const requestedNext = typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("next");
+  const authQuery = requestedNext ? `?next=${encodeURIComponent(requestedNext)}` : "";
   const [values, setValues] = useState({ email: "", password: "", name: "", phone: "", address: "" });
   const [errors, setErrors] = useState<Partial<Record<AuthField, string>>>({});
   const [generalError, setGeneralError] = useState("");
@@ -40,7 +44,10 @@ export default function RegisterPage() {
 
     try {
       await registerAndLogin(data);
-      router.replace("/");
+      const safeDestination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && requestedNext !== "/"
+        ? requestedNext
+        : "/backoffice/inventory/products";
+      router.replace(safeDestination);
     } catch (cause) {
       if (cause instanceof AuthRequestError) {
         setErrors(cause.fieldErrors);
@@ -86,7 +93,7 @@ export default function RegisterPage() {
           {generalError && <p className="feedback-error" role="alert">{generalError}</p>}
           <button className="primary-button auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Creando cuenta…" : "Crear cuenta"}</button>
         </form>
-        <p className="auth-switch">¿Ya tienes cuenta? <Link href="/login">Inicia sesión</Link></p>
+        <p className="auth-switch">¿Ya tienes cuenta? <Link href={`/login${authQuery}`}>Inicia sesión</Link></p>
       </section>
     </main>
   );

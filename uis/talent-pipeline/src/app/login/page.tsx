@@ -7,6 +7,10 @@ import { AuthRequestError, login } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
+  const requestedNext = typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("next");
+  const authQuery = requestedNext ? `?next=${encodeURIComponent(requestedNext)}` : "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -23,10 +27,9 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login(email.trim(), password);
-      const requestedPath = new URLSearchParams(window.location.search).get("next");
-      const safeDestination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
-        ? requestedPath
-        : "/";
+      const safeDestination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && requestedNext !== "/"
+        ? requestedNext
+        : "/backoffice/inventory/products";
       router.replace(safeDestination);
     } catch (cause) {
       setError(cause instanceof AuthRequestError ? cause.message : "No se pudo conectar con el servicio. Inténtalo de nuevo.");
@@ -56,7 +59,7 @@ export default function LoginPage() {
           {error && <p className="feedback-error" role="alert">{error}</p>}
           <button className="primary-button auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Accediendo…" : "Iniciar sesión"}</button>
         </form>
-        <p className="auth-switch">¿Aún no tienes cuenta? <Link href="/register">Regístrate</Link></p>
+        <p className="auth-switch">¿Aún no tienes cuenta? <Link href={`/register${authQuery}`}>Regístrate</Link></p>
       </section>
     </main>
   );

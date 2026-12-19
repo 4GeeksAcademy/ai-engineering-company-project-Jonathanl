@@ -101,6 +101,7 @@ export default function InventoryInboundPage() {
         <Link className="brand" href="/">nexova<span>.</span></Link>
         <nav className="nav" aria-label="Navegación del backoffice">
           <Link href="/">Candidaturas</Link>
+          <Link href="/account/profile">Mi perfil</Link>
           <Link href="/backoffice/inventory/products">Activos</Link>
           <Link href="/backoffice/inventory/orders/inbound" aria-current="page">Entrada</Link>
           <Link href="/backoffice/inventory/orders/outbound">Salida</Link>
