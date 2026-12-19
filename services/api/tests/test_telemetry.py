@@ -51,7 +51,10 @@ def test_telemetry_endpoint_accepts_valid_batch_and_returns_count(caplog):
     )
 
     assert response.status_code == 200
-    assert response.json() == {"received": 1}
+    body = response.json()
+    assert body["received"] == 1
+    assert body["events"][0]["user_id"] == str(authenticated_user.id)
+    assert body["events"][0]["event_type"] == "inbound_order_created"
     assert "Received telemetry batch with 1 events" in caplog.text
     assert "Received telemetry event_type=inbound_order_created user_id=00000000-0000-4000-8000-000000000099" in caplog.text
 
@@ -72,6 +75,9 @@ def test_telemetry_uses_authenticated_user_instead_of_payload_user_id(caplog):
     response = client.post("/telemetry/events", json={"events": [event]})
 
     assert response.status_code == 200
+    returned_event = response.json()["events"][0]
+    assert returned_event["user_id"] == str(authenticated_user.id)
+    assert returned_event["user_id"] != event["user_id"]
     assert "user_id=00000000-0000-4000-8000-000000000099" in caplog.text
     assert "user_id=00000000-0000-4000-8000-000000000001" not in caplog.text
 
@@ -80,7 +86,7 @@ def test_telemetry_endpoint_accepts_empty_batch():
     response = client.post("/telemetry/events", json={"events": []})
 
     assert response.status_code == 200
-    assert response.json() == {"received": 0}
+    assert response.json() == {"received": 0, "events": []}
 
 
 def test_telemetry_endpoint_rejects_invalid_envelope():
@@ -166,7 +172,8 @@ def test_telemetry_accepts_valid_kit_cost_variance():
     )
 
     assert response.status_code == 200
-    assert response.json() == {"received": 1}
+    assert response.json()["received"] == 1
+    assert response.json()["events"][0]["user_id"] == str(authenticated_user.id)
 
 
 def test_telemetry_rejects_kit_cost_variance_without_exceeding_threshold():

@@ -132,14 +132,19 @@ class TelemetryBatch(BaseModel):
     events: list[TelemetryEvent] = Field(max_length=20)
 
 
+class TelemetryBatchResponse(BaseModel):
+    received: int
+    events: list[TelemetryEvent]
+
+
 @router.post("/telemetry/events", status_code=200)
 async def receive_telemetry(
     batch: TelemetryBatch,
     current_user: User = Depends(get_current_user),
-) -> dict[str, int]:
+) -> TelemetryBatchResponse:
     logger.info("Received telemetry batch with %d events", len(batch.events))
     for event in batch.events:
         # Never trust an identity supplied by the browser; derive it from the validated JWT.
         event.user_id = str(current_user.id)
         logger.info("Received telemetry event_type=%s user_id=%s", event.event_type, event.user_id)
-    return {"received": len(batch.events)}
+    return TelemetryBatchResponse(received=len(batch.events), events=batch.events)

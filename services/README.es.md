@@ -5,11 +5,11 @@ Esta carpeta contiene **todos los servicios backend** (APIs y workers en segundo
 ## Receptor temporal de telemetría
 
 La aplicación FastAPI expone `POST /telemetry/events` para verificar lotes del
-backoffice. Valida el envelope estándar, registra el tamaño del lote y los
-`event_type`, y responde `{ "received": N }`. Este stub no persiste eventos ni
-valida las propiedades específicas de cada evento. La configuración
-`TELEMETRY_ENDPOINT` se lee mediante los ajustes de la API para la futura
-implementación de ingestión.
+backoffice. Valida el envelope y las propiedades conocidas, deriva `user_id`
+del usuario autenticado (ignora el valor enviado por el navegador) y responde
+con `{ "received": N, "events": [...] }`, incluyendo los eventos enriquecidos.
+No persiste eventos; `TELEMETRY_ENDPOINT` se lee mediante los ajustes de la API
+para la futura implementación de ingestión.
 
 Cada subcarpeta dentro de `services/` debe corresponder a **un servicio concreto** (por ejemplo `admin-api`, `data-processor-worker`) e incluir su propia documentación técnica y funcional.
 
