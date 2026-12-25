@@ -29,7 +29,7 @@ export default function LoginPage() {
       await login(email.trim(), password);
       const safeDestination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && requestedNext !== "/"
         ? requestedNext
-        : "/backoffice/inventory/products";
+        : "/";
       router.replace(safeDestination);
     } catch (cause) {
       setError(cause instanceof AuthRequestError ? cause.message : "No se pudo conectar con el servicio. Inténtalo de nuevo.");

@@ -46,7 +46,7 @@ export default function RegisterPage() {
       await registerAndLogin(data);
       const safeDestination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && requestedNext !== "/"
         ? requestedNext
-        : "/backoffice/inventory/products";
+        : "/";
       router.replace(safeDestination);
     } catch (cause) {
       if (cause instanceof AuthRequestError) {
