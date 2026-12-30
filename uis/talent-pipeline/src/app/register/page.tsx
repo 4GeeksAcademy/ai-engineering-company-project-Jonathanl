@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
 import { AuthField, AuthRequestError, registerAndLogin } from "@/lib/auth";
 
 const fieldLabels: Record<AuthField, string> = {
@@ -13,11 +13,10 @@ const fieldLabels: Record<AuthField, string> = {
   address: "Dirección",
 };
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
-  const requestedNext = typeof window === "undefined"
-    ? null
-    : new URLSearchParams(window.location.search).get("next");
+  const searchParams = useSearchParams();
+  const requestedNext = searchParams.get("next");
   const authQuery = requestedNext ? `?next=${encodeURIComponent(requestedNext)}` : "";
   const [values, setValues] = useState({ email: "", password: "", name: "", phone: "", address: "" });
   const [errors, setErrors] = useState<Partial<Record<AuthField, string>>>({});
@@ -97,4 +96,8 @@ export default function RegisterPage() {
       </section>
     </main>
   );
+}
+
+export default function RegisterPage() {
+  return <Suspense fallback={<main className="auth-page"><section className="auth-card" role="status">Cargando formulario…</section></main>}><RegisterForm /></Suspense>;
 }

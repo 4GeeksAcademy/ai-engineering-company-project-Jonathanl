@@ -1,25 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
 import { AuthRequestError, login } from "@/lib/auth";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
-  const requestedNext = typeof window === "undefined"
-    ? null
-    : new URLSearchParams(window.location.search).get("next");
+  const searchParams = useSearchParams();
+  const requestedNext = searchParams.get("next");
   const authQuery = requestedNext ? `?next=${encodeURIComponent(requestedNext)}` : "";
+  const passwordResetSuccess = searchParams.get("passwordReset") === "success";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [passwordResetSuccess, setPasswordResetSuccess] = useState(false);
-
-  useEffect(() => {
-    setPasswordResetSuccess(new URLSearchParams(window.location.search).get("passwordReset") === "success");
-  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,4 +58,8 @@ export default function LoginPage() {
       </section>
     </main>
   );
+}
+
+export default function LoginPage() {
+  return <Suspense fallback={<main className="auth-page"><section className="auth-card" role="status">Cargando formulario…</section></main>}><LoginForm /></Suspense>;
 }

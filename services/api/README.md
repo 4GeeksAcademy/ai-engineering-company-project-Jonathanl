@@ -1,5 +1,16 @@
 # API de incidencias Nexova
 
+## Telemetría
+
+La validación del envelope, los schemas allowlisted de propiedades y el
+procesamiento común están en `telemetry_service.py`. El router de
+`routers/telemetry.py` expone `POST /telemetry/events`, requiere autenticación
+Bearer y conserva el contrato actual de respuesta
+`{ "received": N, "events": [...] }`. El usuario de cada evento se deriva del
+JWT validado, no del valor enviado por el cliente. El endpoint solo verifica y
+devuelve el lote; actualmente no persiste eventos. La lógica de captura y envío
+frontend permanece sin cambios y separada por aplicación.
+
 ## Modelo de datos de incidencias
 
 `incident_models.py` define los modelos Pydantic `IncidentCreate` y `Incident`.

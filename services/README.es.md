@@ -2,14 +2,22 @@
 
 Esta carpeta contiene **todos los servicios backend** (APIs y workers en segundo plano) relacionados con la compañía para el proyecto transversal de AI Engineering.
 
-## Receptor temporal de telemetría
+## Servicio canónico de telemetría (backend)
 
-La aplicación FastAPI expone `POST /telemetry/events` para verificar lotes del
-backoffice. Valida el envelope y las propiedades conocidas, deriva `user_id`
-del usuario autenticado (ignora el valor enviado por el navegador) y responde
-con `{ "received": N, "events": [...] }`, incluyendo los eventos enriquecidos.
-No persiste eventos; `TELEMETRY_ENDPOINT` se lee mediante los ajustes de la API
-para la futura implementación de ingestión.
+`services/api/telemetry_service.py` centraliza el envelope Pydantic, los
+allowlists de propiedades de eventos y el procesamiento de lotes. El router
+`services/api/routers/telemetry.py` es únicamente el adaptador HTTP de
+`POST /telemetry/events`: requiere el usuario autenticado, ignora el `user_id`
+del cliente y deriva ese campo de la identidad validada. Registra el tamaño del
+lote y los `event_type`, y responde con `{ "received": N, "events": [...] }`.
+La ingesta sigue siendo temporal y no persiste eventos. `TELEMETRY_ENDPOINT`
+continúa disponible en la configuración para una fase futura.
+
+Los emisores de `uis/backoffice` y `uis/talent-pipeline` no se modifican en esta
+consolidación; mantienen sus propias colas y políticas cliente. Por ello, esta
+implementación es canónica para validación y procesamiento backend, no un único
+servicio de telemetría frontend. Ambos emisores deben mantener compatibilidad
+con la autenticación y los schemas aceptados por el endpoint.
 
 Cada subcarpeta dentro de `services/` debe corresponder a **un servicio concreto** (por ejemplo `admin-api`, `data-processor-worker`) e incluir su propia documentación técnica y funcional.
 
