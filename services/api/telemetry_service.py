@@ -1,13 +1,16 @@
 """Canonical validation and processing for telemetry batches."""
 
+import json
 import logging
 from datetime import datetime
 from math import isfinite
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy import text
 
+from services.api.database import get_sqlmodel_engine_instance
 from services.api.user_models import User
 
 logger = logging.getLogger(__name__)
@@ -184,14 +187,64 @@ class TelemetryBatch(BaseModel):
 
 class TelemetryBatchResponse(BaseModel):
     received: int
-    events: list[TelemetryEvent]
+    stored: int
+    rejected: int
 
 
-def process_telemetry_batch(batch: TelemetryBatch, current_user: User) -> TelemetryBatchResponse:
-    """Apply server-owned identity and common processing to a validated batch."""
-    logger.info("Received telemetry batch with %d events", len(batch.events))
-    for event in batch.events:
-        # Never trust an identity supplied by the browser; derive it from the validated JWT.
+TELEMETRY_BULK_INSERT = text(
+    """
+    INSERT INTO telemetry_events
+        (event_id, timestamp, session_id, user_id, event_type, schema_version, request_id, tags)
+    VALUES
+        (:event_id, :timestamp, :session_id, :user_id, :event_type, :schema_version, :request_id, CAST(:tags AS jsonb))
+    """
+)
+
+
+def persist_telemetry_events(events: list[TelemetryEvent]) -> None:
+    """Persist validated events with one PostgreSQL executemany/bulk operation."""
+    if not events:
+        return
+
+    rows = [
+        {
+            "event_id": str(event.event_id),
+            "timestamp": event.timestamp,
+            "session_id": event.session_id,
+            "user_id": event.user_id,
+            "event_type": event.event_type,
+            "schema_version": event.schemaVersion,
+            "request_id": event.requestId,
+            "tags": json.dumps(event.properties, separators=(",", ":")),
+        }
+        for event in events
+    ]
+    engine = get_sqlmodel_engine_instance()
+    with engine.begin() as connection:
+        connection.execute(TELEMETRY_BULK_INSERT, rows)
+
+
+def process_telemetry_batch(raw_events: list[Any], current_user: User) -> TelemetryBatchResponse:
+    """Validate events individually and persist the valid subset atomically."""
+    received = len(raw_events)
+    valid_events: list[TelemetryEvent] = []
+    rejected = 0
+    logger.info("Received telemetry batch with %d events", received)
+
+    for raw_event in raw_events:
+        try:
+            event = TelemetryEvent.model_validate(raw_event)
+        except ValidationError:
+            rejected += 1
+            logger.info("Rejected invalid telemetry event")
+            continue
+
+        # The authenticated identity is authoritative; browser-provided user_id is not trusted.
         event.user_id = str(current_user.id)
-        logger.info("Received telemetry event_type=%s", event.event_type)
-    return TelemetryBatchResponse(received=len(batch.events), events=batch.events)
+        valid_events.append(event)
+
+    persist_telemetry_events(valid_events)
+    for event in valid_events:
+        logger.info("Accepted telemetry event_type=%s", event.event_type)
+
+    return TelemetryBatchResponse(received=received, stored=len(valid_events), rejected=rejected)

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from services.api.security import get_current_user
 from services.api.routers.telemetry import router
+from services.api import telemetry_service
 from services.api.telemetry_service import TelemetryEvent
 from services.api.user_models import User, UserRole
 
@@ -25,9 +26,21 @@ authenticated_user = User(
 )
 app.dependency_overrides[get_current_user] = lambda: authenticated_user
 client = TestClient(app)
+persist_telemetry_events_impl = telemetry_service.persist_telemetry_events
 
 
-def test_telemetry_endpoint_accepts_valid_batch_and_returns_count(caplog):
+@pytest.fixture(autouse=True)
+def mock_telemetry_persistence(monkeypatch):
+    persisted_batches = []
+    monkeypatch.setattr(
+        telemetry_service,
+        "persist_telemetry_events",
+        lambda events: persisted_batches.append(list(events)),
+    )
+    return persisted_batches
+
+
+def test_telemetry_endpoint_accepts_valid_batch_and_returns_counts(caplog, mock_telemetry_persistence):
     caplog.set_level(logging.INFO)
     response = client.post(
         "/telemetry/events",
@@ -56,14 +69,15 @@ def test_telemetry_endpoint_accepts_valid_batch_and_returns_count(caplog):
     assert response.status_code == 200
     body = response.json()
     assert body["received"] == 1
-    assert body["events"][0]["user_id"] == str(authenticated_user.id)
-    assert body["events"][0]["event_type"] == "inbound_order_created"
+    assert body["stored"] == 1
+    assert body["rejected"] == 0
+    assert len(mock_telemetry_persistence) == 1
+    assert mock_telemetry_persistence[0][0].user_id == str(authenticated_user.id)
     assert "Received telemetry batch with 1 events" in caplog.text
-    assert "Received telemetry event_type=inbound_order_created" in caplog.text
+    assert "Accepted telemetry event_type=inbound_order_created" in caplog.text
 
 
-def test_telemetry_uses_authenticated_user_instead_of_payload_user_id(caplog):
-    caplog.set_level(logging.INFO)
+def test_telemetry_uses_authenticated_user_instead_of_payload_user_id(mock_telemetry_persistence):
     event = {
         "event_id": "00000000-0000-4000-8000-000000000008",
         "timestamp": "2026-12-12T10:30:00Z", "session_id": None,
@@ -78,23 +92,84 @@ def test_telemetry_uses_authenticated_user_instead_of_payload_user_id(caplog):
     response = client.post("/telemetry/events", json={"events": [event]})
 
     assert response.status_code == 200
-    returned_event = response.json()["events"][0]
-    assert returned_event["user_id"] == str(authenticated_user.id)
-    assert returned_event["user_id"] != event["user_id"]
-    assert "00000000-0000-4000-8000-000000000001" not in caplog.text
+    stored_event = mock_telemetry_persistence[0][0]
+    assert stored_event.user_id == str(authenticated_user.id)
+    assert stored_event.user_id != event["user_id"]
 
 
 def test_telemetry_endpoint_accepts_empty_batch():
     response = client.post("/telemetry/events", json={"events": []})
 
     assert response.status_code == 200
-    assert response.json() == {"received": 0, "events": []}
+    assert response.json() == {"received": 0, "stored": 0, "rejected": 0}
 
 
-def test_telemetry_endpoint_rejects_invalid_envelope():
+def test_telemetry_mixed_batch_persists_valid_events_in_one_bulk_call(mock_telemetry_persistence):
+    valid_event = {
+        "event_id": "00000000-0000-4000-8000-000000000020",
+        "timestamp": "2026-12-12T10:30:00Z",
+        "session_id": None,
+        "user_id": None,
+        "event_type": "backoffice_section_viewed",
+        "schemaVersion": "1.0.0",
+        "requestId": None,
+        "properties": {"section": "inventory"},
+    }
+    invalid_event = {**valid_event, "event_id": "not-a-uuid"}
+
+    response = client.post("/telemetry/events", json={"events": [valid_event, invalid_event]})
+
+    assert response.status_code == 200
+    assert response.json() == {"received": 2, "stored": 1, "rejected": 1}
+    assert len(mock_telemetry_persistence) == 1
+    assert len(mock_telemetry_persistence[0]) == 1
+    assert mock_telemetry_persistence[0][0].event_id == UUID(valid_event["event_id"])
+
+
+def test_telemetry_persistence_maps_properties_to_tags_in_single_bulk_execute(monkeypatch):
+    from contextlib import nullcontext
+
+    event = TelemetryEvent.model_validate({
+        "event_id": "00000000-0000-4000-8000-000000000021",
+        "timestamp": "2026-12-12T10:30:00Z",
+        "session_id": "session-1",
+        "user_id": str(authenticated_user.id),
+        "event_type": "backoffice_section_viewed",
+        "schemaVersion": "1.0.0",
+        "requestId": "request-1",
+        "properties": {"section": "inventory"},
+    })
+    executions = []
+
+    class FakeConnection:
+        def execute(self, statement, rows):
+            executions.append((statement, rows))
+
+    class FakeEngine:
+        def begin(self):
+            return nullcontext(FakeConnection())
+
+    monkeypatch.setattr(telemetry_service, "get_sqlmodel_engine_instance", lambda: FakeEngine())
+
+    persist_telemetry_events_impl([event])
+
+    assert len(executions) == 1
+    statement, rows = executions[0]
+    assert "INSERT INTO telemetry_events" in str(statement)
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == str(event.event_id)
+    assert rows[0]["timestamp"] == event.timestamp
+    assert rows[0]["event_type"] == event.event_type
+    assert rows[0]["schema_version"] == event.schemaVersion
+    assert rows[0]["request_id"] == event.requestId
+    assert rows[0]["tags"] == '{"section":"inventory"}'
+
+
+def test_telemetry_endpoint_rejects_invalid_event_individually():
     response = client.post("/telemetry/events", json={"events": [{"event_type": "inbound_order_created"}]})
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json() == {"received": 1, "stored": 0, "rejected": 1}
 
 
 def test_telemetry_rejects_unknown_event_type():
@@ -111,7 +186,8 @@ def test_telemetry_rejects_unknown_event_type():
 
     response = client.post("/telemetry/events", json={"events": [event]})
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json() == {"received": 1, "stored": 0, "rejected": 1}
 
 
 def test_telemetry_accepts_backoffice_technical_event():
@@ -135,7 +211,8 @@ def test_telemetry_accepts_backoffice_technical_event():
 
     assert response.status_code == 200
     assert response.json()["received"] == 1
-    assert response.json()["events"][0]["event_type"] == "api_latency_recorded"
+    assert response.json()["stored"] == 1
+    assert response.json()["rejected"] == 0
 
 
 def test_telemetry_rejects_personal_data_outside_allowlist():
@@ -156,7 +233,8 @@ def test_telemetry_rejects_personal_data_outside_allowlist():
 
     response = client.post("/telemetry/events", json={"events": [event]})
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
 
 
 def test_telemetry_event_model_is_exported_from_canonical_service():
@@ -189,7 +267,8 @@ def test_telemetry_rejects_unknown_properties_and_wrong_currency():
         },
     }
     response = client.post("/telemetry/events", json={"events": [event]})
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
 
 
 def test_telemetry_rejects_threshold_without_downward_crossing():
@@ -205,7 +284,8 @@ def test_telemetry_rejects_threshold_without_downward_crossing():
         },
     }
     response = client.post("/telemetry/events", json={"events": [event]})
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
 
 
 def test_telemetry_rejects_nonfinite_cost_and_naive_timestamp():
@@ -221,11 +301,13 @@ def test_telemetry_rejects_nonfinite_cost_and_naive_timestamp():
     }
     event["properties"]["unit_cost"] = "Infinity"
     response = client.post("/telemetry/events", json={"events": [event]})
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
     event["properties"]["unit_cost"] = 1
     event["timestamp"] = "2026-12-12T10:30:00"
     response = client.post("/telemetry/events", json={"events": [event]})
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
 
 
 def test_telemetry_accepts_valid_kit_cost_variance():
@@ -254,7 +336,7 @@ def test_telemetry_accepts_valid_kit_cost_variance():
 
     assert response.status_code == 200
     assert response.json()["received"] == 1
-    assert response.json()["events"][0]["user_id"] == str(authenticated_user.id)
+    assert response.json()["stored"] == 1
 
 
 def test_telemetry_rejects_kit_cost_variance_without_exceeding_threshold():
@@ -275,4 +357,5 @@ def test_telemetry_rejects_kit_cost_variance_without_exceeding_threshold():
 
     response = client.post("/telemetry/events", json={"events": [event]})
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["rejected"] == 1
