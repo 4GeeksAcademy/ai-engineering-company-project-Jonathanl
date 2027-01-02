@@ -1,21 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
 import { AuthRequestError, login } from "@/lib/auth";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedNext = searchParams.get("next");
+  const authQuery = requestedNext ? `?next=${encodeURIComponent(requestedNext)}` : "";
+  const passwordResetSuccess = searchParams.get("passwordReset") === "success";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [passwordResetSuccess, setPasswordResetSuccess] = useState(false);
-
-  useEffect(() => {
-    setPasswordResetSuccess(new URLSearchParams(window.location.search).get("passwordReset") === "success");
-  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,7 +22,10 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.replace("/");
+      const safeDestination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && requestedNext !== "/"
+        ? requestedNext
+        : "/";
+      router.replace(safeDestination);
     } catch (cause) {
       setError(cause instanceof AuthRequestError ? cause.message : "No se pudo conectar con el servicio. Inténtalo de nuevo.");
     } finally {
@@ -52,8 +54,12 @@ export default function LoginPage() {
           {error && <p className="feedback-error" role="alert">{error}</p>}
           <button className="primary-button auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Accediendo…" : "Iniciar sesión"}</button>
         </form>
-        <p className="auth-switch">¿Aún no tienes cuenta? <Link href="/register">Regístrate</Link></p>
+        <p className="auth-switch">¿Aún no tienes cuenta? <Link href={`/register${authQuery}`}>Regístrate</Link></p>
       </section>
     </main>
   );
+}
+
+export default function LoginPage() {
+  return <Suspense fallback={<main className="auth-page"><section className="auth-card" role="status">Cargando formulario…</section></main>}><LoginForm /></Suspense>;
 }

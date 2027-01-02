@@ -1,4 +1,5 @@
 import os
+from math import isfinite
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,8 @@ class Settings:
     resend_from_email: str
     frontend_base_url: str
     password_reset_expire_minutes: int
+    telemetry_endpoint: str
+    kit_cost_variance_threshold_percent: float | None
 
 
 def load_settings() -> Settings:
@@ -43,6 +46,16 @@ def load_settings() -> Settings:
     if not 15 <= reset_expiration_minutes <= 60:
         raise RuntimeError("PASSWORD_RESET_EXPIRE_MINUTES must be between 15 and 60.")
 
+    variance_threshold_value = os.getenv("KIT_COST_VARIANCE_THRESHOLD_PERCENT")
+    variance_threshold = None
+    if variance_threshold_value:
+        try:
+            variance_threshold = float(variance_threshold_value)
+        except ValueError as error:
+            raise RuntimeError("KIT_COST_VARIANCE_THRESHOLD_PERCENT must be a non-negative number.") from error
+        if not isfinite(variance_threshold) or variance_threshold < 0:
+            raise RuntimeError("KIT_COST_VARIANCE_THRESHOLD_PERCENT must be a non-negative number.")
+
     return Settings(
         secret_key=secret_key,
         access_token_expire_minutes=expiration_minutes,
@@ -50,4 +63,6 @@ def load_settings() -> Settings:
         resend_from_email=os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev"),
         frontend_base_url=os.getenv("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/"),
         password_reset_expire_minutes=reset_expiration_minutes,
+        telemetry_endpoint=os.getenv("TELEMETRY_ENDPOINT", "http://localhost:8000/telemetry/events"),
+        kit_cost_variance_threshold_percent=variance_threshold,
     )

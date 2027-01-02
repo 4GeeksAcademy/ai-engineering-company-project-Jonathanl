@@ -15,12 +15,19 @@ export type Asset = {
   category: AssetCategory;
   office: NexovaOffice;
   current_stock: number;
+  product_id: string | null;
+  product_category: "training_kit" | "certification" | "onboarding_equipment" | null;
+  programme_id: string | null;
+  minimum_stock: number | null;
 };
+
+export type InventorySupplier = { id: string; name: string };
 
 export type AssetEntryCreate = {
   asset_id: number;
   quantity: number;
-  supplier: string;
+  supplier_id: string;
+  unit_cost: number;
   office: NexovaOffice;
 };
 
@@ -30,7 +37,31 @@ export type AssetMovementConfirmation = {
   asset_name: string;
 };
 
-export type AssetEntry = AssetMovementConfirmation;
+export type AssetEntry = AssetMovementConfirmation & {
+  order_id: string;
+  office: NexovaOffice;
+  product_id: string | null;
+  product_category: Asset["product_category"];
+  programme_id: string | null;
+  supplier_id: string | null;
+  unit_cost: number | null;
+  kit_cost_variance: KitCostVarianceProperties | null;
+};
+
+export type KitCostVarianceProperties = {
+  office: "valencia" | "miami";
+  product_id: string;
+  product_category: NonNullable<Asset["product_category"]>;
+  programme_id: string;
+  quantity: number;
+  currency: "EUR" | "USD";
+  order_id: string;
+  supplier_id: string;
+  unit_cost: number;
+  historical_unit_cost: number;
+  variance_percent: number;
+  threshold_percent: number;
+};
 
 export type AssetExitCreate = {
   asset_id: number;
@@ -40,7 +71,17 @@ export type AssetExitCreate = {
   office: NexovaOffice;
 };
 
-export type AssetExit = AssetMovementConfirmation;
+export type AssetExit = AssetMovementConfirmation & {
+  order_id: string;
+  product_id: string | null;
+  product_category: Asset["product_category"];
+  programme_id: string | null;
+  stock_before: number;
+  stock_after: number;
+  minimum_stock: number | null;
+  office: NexovaOffice;
+  exit_type: ExitType;
+};
 
 export type InventoryEntryOrder = {
   id: number;

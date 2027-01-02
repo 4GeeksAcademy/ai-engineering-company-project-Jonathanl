@@ -13,7 +13,9 @@
     "event_type",
     "schemaVersion",
     "requestId",
-    "properties"
+    "properties"+321
+
+    
   ],
   "properties": {
     "event_id": {

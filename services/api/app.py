@@ -10,6 +10,7 @@ from time import perf_counter
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +23,7 @@ from services.api.incident_store import IncidentStore
 from services.api.incident_routes import router as incident_router
 from services.api.incident_models import IncidentCategory, IncidentStatus
 from services.api.profiles import router as profiles_router
+from services.api.routers.telemetry import router as telemetry_router
 from services.api.routers.inventory import router as inventory_router
 from services.api.security import get_current_user
 from scripts.seed_incidents import seed_incidents as seed_historical_incidents
@@ -100,6 +102,13 @@ def create_app(
             database.close()
 
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:3001"],
+        allow_origin_regex=r"https://[a-z0-9-]+-3001\.app\.github\.dev",
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
     latest = None
     lock = Lock()
 
@@ -276,6 +285,7 @@ def create_app(
     app.include_router(users_router)
     app.include_router(profiles_router)
     app.include_router(inventory_router)
+    app.include_router(telemetry_router)
     backoffice_dir = ROOT / "uis" / "backoffice"
     uis_dir = ROOT / "uis"
     if backoffice_dir.is_dir():

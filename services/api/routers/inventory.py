@@ -1,9 +1,10 @@
 """Router para gestión de inventario - endpoints bajo /inventory."""
 
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlmodel import select, func
 
@@ -15,9 +16,15 @@ from services.api.schemas_inventory import (
     AssetEntryRequest, AssetEntryResponse,
     AssetExitRequest, AssetExitResponse,
     OrderResponse,
+    InventorySupplierResponse,
+    DirectStockEditRequest,
+    AssetTelemetryConfiguration,
+    KitCostVarianceProperties,
 )
 from services.api.security import get_current_user
 from services.api.user_models import User
+from services.api.suppliers import get_supplier_store
+from services.api.supplier_store import SupplierStore
 
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -70,7 +77,21 @@ def asset_to_response(session: Session, asset: Asset) -> AssetResponse:
         category=asset.category,
         office=asset.office,
         current_stock=current_stock,
+        product_id=asset.product_id,
+        product_category=asset.product_category,
+        programme_id=asset.programme_id,
+        minimum_stock=asset.minimum_stock,
     )
+
+
+@router.get("/suppliers", response_model=list[InventorySupplierResponse])
+def list_inventory_suppliers(
+    store=Depends(get_supplier_store),
+    current_user: User = Depends(get_current_user),
+):
+    """List active supply vendors for a selector using stable opaque IDs."""
+    suppliers = store.list()
+    return [{"id": item.id, "name": item.name} for item in suppliers if item.status == "active"]
 
 
 # ============================================================================
@@ -112,7 +133,7 @@ def create_asset(
             detail=f"El SKU '{asset_request.sku}' ya existe."
         )
     
-    asset = Asset(**asset_request.dict())
+    asset = Asset(**asset_request.model_dump())
     session.add(asset)
     session.commit()
     session.refresh(asset)
@@ -138,7 +159,34 @@ def get_asset(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Activo con ID {asset_id} no encontrado."
         )
-    
+
+    return asset_to_response(session, asset)
+
+
+@router.patch("/products/{asset_id}/telemetry-configuration", response_model=AssetResponse)
+def configure_asset_telemetry(
+    asset_id: int,
+    configuration: AssetTelemetryConfiguration,
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Set explicit stable reporting dimensions and the configured stock minimum."""
+    asset = session.exec(select(Asset).where(Asset.id == asset_id)).first()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Activo no encontrado.")
+    asset.product_category = configuration.product_category
+    asset.programme_id = configuration.programme_id
+    asset.minimum_stock = configuration.minimum_stock
+    if asset.product_id is None:
+        asset.product_id = str(uuid4())
+    session.add(asset)
+    try:
+        session.commit()
+        session.refresh(asset)
+    except Exception:
+        session.rollback()
+        raise
+    invalidate_inventory_cache()
     return asset_to_response(session, asset)
 
 
@@ -149,8 +197,10 @@ def get_asset(
 @router.post("/orders/inbound", response_model=AssetEntryResponse, status_code=status.HTTP_201_CREATED)
 def create_asset_entry(
     entry_request: AssetEntryRequest,
+    request: Request,
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
+    supplier_store: SupplierStore = Depends(get_supplier_store),
 ):
     """Registra una entrada de activos (compra/entrega)."""
     # Verificar que el activo existe
@@ -162,20 +212,96 @@ def create_asset_entry(
         )
     
     # Crear la entrada
+    supplier = supplier_store.get(entry_request.supplier_id)
+    if not supplier or supplier.status != "active":
+        raise HTTPException(status_code=404, detail="Proveedor de inventario no encontrado.")
+    expected_country = "Spain" if entry_request.office == "Valencia" else "USA"
+    if supplier.country != expected_country:
+        raise HTTPException(status_code=422, detail="El proveedor no pertenece al país de la oficina seleccionada.")
+    if asset.office != entry_request.office:
+        raise HTTPException(status_code=400, detail="La oficina debe coincidir con la del activo.")
+
+    entry_data = entry_request.model_dump(exclude={"supplier_id"})
+    entry_data["supplier_id"] = str(entry_request.supplier_id)
+    # Alerting stays disabled until an approved threshold is configured.
+    # Baseline uses confirmed entries for the same stable product, supplier and office.
+    threshold = getattr(request.app.state.settings, "kit_cost_variance_threshold_percent", None)
+    historical_unit_cost = None
+    variance_percent = None
+    if threshold is not None and asset.product_id and asset.product_category and asset.programme_id:
+        historical_unit_cost = session.exec(
+            select(func.avg(AssetEntry.unit_cost))
+            .join(Asset, AssetEntry.asset_id == Asset.id)
+            .where(
+                Asset.product_id == asset.product_id,
+                AssetEntry.supplier_id == str(entry_request.supplier_id),
+                AssetEntry.office == entry_request.office,
+                AssetEntry.unit_cost.is_not(None),
+            )
+        ).first()
+        if historical_unit_cost is not None and historical_unit_cost > 0:
+            variance_percent = (entry_request.unit_cost - historical_unit_cost) / historical_unit_cost * 100
+
     entry = AssetEntry(
-        **entry_request.model_dump(),
+        **entry_data,
+        supplier=supplier.name,
         user_uuid=str(current_user.id),
         created_at=datetime.now(timezone.utc),
     )
     session.add(entry)
-    session.commit()
-    session.refresh(entry)
+    try:
+        session.commit()
+        session.refresh(entry)
+    except Exception:
+        session.rollback()
+        raise
     invalidate_inventory_cache()
+
+    # The just-persisted row is not part of its own baseline. For this design,
+    # alerting requires at least one prior confirmed entry for this product/vendor.
     
     # Cargar la relación del activo
     session.refresh(entry, ["asset"])
     
-    return AssetEntryResponse(id=entry.id, quantity=entry.quantity, asset_name=asset.name)
+    kit_cost_variance = None
+    if (
+        threshold is not None
+        and historical_unit_cost is not None
+        and historical_unit_cost > 0
+        and variance_percent is not None
+        and abs(variance_percent) > threshold
+        and asset.product_id
+        and asset.product_category
+        and asset.programme_id
+    ):
+        kit_cost_variance = KitCostVarianceProperties(
+            office=entry.office.lower(),
+            product_id=asset.product_id,
+            product_category=asset.product_category,
+            programme_id=asset.programme_id,
+            quantity=entry.quantity,
+            currency="EUR" if entry.office == "Valencia" else "USD",
+            order_id=str(entry.id),
+            supplier_id=entry.supplier_id,
+            unit_cost=entry.unit_cost,
+            historical_unit_cost=float(historical_unit_cost),
+            variance_percent=variance_percent,
+            threshold_percent=threshold,
+        )
+
+    return AssetEntryResponse(
+        id=entry.id,
+        quantity=entry.quantity,
+        asset_name=asset.name,
+        order_id=str(entry.id),
+        office=entry.office,
+        product_id=asset.product_id,
+        product_category=asset.product_category,
+        programme_id=asset.programme_id,
+        supplier_id=UUID(entry.supplier_id) if entry.supplier_id else None,
+        unit_cost=entry.unit_cost,
+        kit_cost_variance=kit_cost_variance,
+    )
 
 
 # ============================================================================
@@ -196,6 +322,9 @@ def create_asset_exit(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Activo con ID {exit_request.asset_id} no encontrado."
         )
+
+    if asset.office != exit_request.office:
+        raise HTTPException(status_code=400, detail="La oficina debe coincidir con la del activo.")
     
     # Verificar que hay suficiente stock
     current_stock = calculate_current_stock(session, exit_request.asset_id)
@@ -212,14 +341,55 @@ def create_asset_exit(
         created_at=datetime.now(timezone.utc),
     )
     session.add(exit_record)
-    session.commit()
-    session.refresh(exit_record)
+    try:
+        session.commit()
+        session.refresh(exit_record)
+    except Exception:
+        session.rollback()
+        raise
     invalidate_inventory_cache()
     
     # Cargar la relación del activo
     session.refresh(exit_record, ["asset"])
-    
-    return AssetExitResponse(id=exit_record.id, quantity=exit_record.quantity, asset_name=asset.name)
+
+    stock_after = current_stock - exit_record.quantity
+    return AssetExitResponse(
+        id=exit_record.id,
+        quantity=exit_record.quantity,
+        asset_name=asset.name,
+        order_id=str(exit_record.id),
+        product_id=asset.product_id,
+        product_category=asset.product_category,
+        programme_id=asset.programme_id,
+        stock_before=current_stock,
+        stock_after=stock_after,
+        minimum_stock=asset.minimum_stock,
+        office=exit_record.office,
+        exit_type=exit_record.exit_type,
+    )
+
+
+@router.put("/products/{asset_id}/stock", status_code=status.HTTP_409_CONFLICT)
+def reject_direct_stock_edit(
+    asset_id: int,
+    edit_request: DirectStockEditRequest,
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Reject direct edits without changing stock; all stock changes require orders."""
+    if edit_request.asset_id != asset_id:
+        raise HTTPException(status_code=400, detail="El activo de la ruta y del cuerpo no coincide.")
+    asset = session.exec(select(Asset).where(Asset.id == asset_id)).first()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Activo no encontrado.")
+    return JSONResponse(
+        status_code=409,
+        content={
+            "code": "direct_edit_not_allowed",
+            "message": "La edición directa de stock no está permitida. Registra una entrada o salida.",
+            "stock_before": calculate_current_stock(session, asset_id),
+        },
+    )
 
 
 # ============================================================================
