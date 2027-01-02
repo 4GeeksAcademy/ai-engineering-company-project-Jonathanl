@@ -106,7 +106,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=["http://localhost:3001"],
         allow_origin_regex=r"https://[a-z0-9-]+-3001\.app\.github\.dev",
-        allow_methods=["POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],
     )
     latest = None
